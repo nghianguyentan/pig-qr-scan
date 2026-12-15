@@ -5,7 +5,7 @@ import {
 } from "./core.js";
 import * as db from "./db.js";
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
@@ -234,8 +234,8 @@ async function undo() {
 }
 
 async function removeRecord(r) {
-  if (r.syncedOnce) {
-    // the server already has it: keep a tombstone so sync deletes it
+  if (r.syncedOnce || inFlight.has(r.id)) {
+    // the server already has it (or is receiving it right now): keep a tombstone so sync deletes it
     r.deleted = true;
     r.synced = false;
     r.updated = Date.now();
@@ -870,6 +870,7 @@ async function exportCSV() {
 
 // ----------------------------------------------------------------- sync
 let syncing = false, syncTimer = 0;
+const inFlight = new Set();   // ids inside the POST being sent now
 
 function renderNet() {
   const el = $("netStatus");
@@ -907,6 +908,7 @@ async function syncNow(manual) {
   syncing = true;
   renderNet();
   const sent = batch.map((r) => ({ id: r.id, updated: r.updated }));
+  for (const s of sent) inFlight.add(s.id);
   try {
     const res = await fetch(settings.syncUrl, {
       method: "POST",
@@ -923,9 +925,9 @@ async function syncNow(manual) {
     if (!res.ok || !body.ok) throw new Error(body.error || `HTTP ${res.status}`);
     for (const s of sent) {
       const r = records.find((x) => x.id === s.id);
-      if (!r || r.updated !== s.updated) continue; // edited meanwhile
-      r.synced = true;
-      r.syncedOnce = true;
+      if (!r) continue;
+      r.syncedOnce = true;           // the server has a row for it now
+      if (r.updated === s.updated) r.synced = true; // else edited meanwhile
       await db.putRecord(r);
     }
     if (manual) toast(`Đã gửi ${sent.length} bản ghi`, "ok");
@@ -933,6 +935,7 @@ async function syncNow(manual) {
     if (manual) toast("Gửi lỗi: " + e.message, "bad", 4000);
   } finally {
     syncing = false;
+    inFlight.clear();
     render();
   }
 }
