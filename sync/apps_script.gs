@@ -183,10 +183,13 @@ function setupData(ss) {
     "ghi_chu_the", "ghi_chu_khac", "cach_nhap", "thoi_gian", "nguoi_quet",
     "so_heo_con"]]);
   const r = (c) => RAW + "!" + c + "2:" + c;
+  // HSTACK, not an {a,b} array literal: the literal's column separator
+  // depends on the sheet's locale (a comma is the decimal mark in vi_VN)
+  // and broke this formula there; a function argument list does not.
   sh.getRange(2, 1).setFormula(
-    "=IFERROR(SORT(FILTER({" +
+    "=IFERROR(SORT(FILTER(HSTACK(" +
     [r("T"), r("B"), r("U"), r("V"), r("I"), r("G"), r("J"), r("K"), r("S")]
-      .join(",") + "}," +
+      .join(",") + ")," +
     r("R") + "=" + SEL_LINE + "," +
     r("O") + "=FALSE," +
     "ISNUMBER(" + r("J") + ")," +
