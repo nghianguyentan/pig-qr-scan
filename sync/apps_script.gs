@@ -139,6 +139,41 @@ function zigzag(rows, max) {
 }
 
 // ------------------------------------------------------------- reports
+// ------------------------------------------------------------ locale
+// Formulas are written below with "," between arguments. A sheet whose
+// locale uses "," as the decimal mark (vi_VN) only parses ";", and
+// Apps Script does not translate: a formula written with "," there is
+// a parse error (#ERROR!). Probe once, then convert every formula.
+let SEP = ",";
+
+function detectSep(ss) {
+  const tmp = ss.insertSheet("_probe_" + Date.now());
+  try {
+    tmp.getRange(1, 1).setFormula("=SUM(1,2)");
+    tmp.getRange(1, 2).setFormula("=SUM(1;2)");
+    SpreadsheetApp.flush();
+    if (tmp.getRange(1, 1).getValue() === 3) SEP = ",";
+    else if (tmp.getRange(1, 2).getValue() === 3) SEP = ";";
+  } finally {
+    ss.deleteSheet(tmp);
+  }
+}
+
+// "," outside a quoted string becomes the sheet's own separator
+function fx(f) {
+  if (SEP === "," || typeof f !== "string" || f[0] !== "=") return f;
+  let out = "", inStr = false;
+  for (const ch of f) {
+    if (ch === '"') inStr = !inStr;
+    out += (!inStr && ch === ",") ? SEP : ch;
+  }
+  return out;
+}
+
+function fxRows(rows) {
+  return rows.map((row) => row.map(fx));
+}
+
 function tab(ss, name) {
   const sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clear();
@@ -147,6 +182,7 @@ function tab(ss, name) {
 
 function setupReports(ss) {
   ss.setSpreadsheetTimeZone(TZ);
+  detectSep(ss);
   rawSheet(ss);
   if (!ss.getSheetByName(T_ARCHIVE)) {
     ss.insertSheet(T_ARCHIVE).getRange(1, 1).setValue(
@@ -163,7 +199,7 @@ function setupReports(ss) {
 function setupSummaryControls(ss) {
   const sh = tab(ss, T_SUM);
   sh.getRange(1, 1).setValue("TỔNG HỢP KIỂM KÊ — chọn chuyền và ngày ở ô vàng");
-  sh.getRange(2, 1, 2, 1).setValues([["Chuyền"], ["Từ ngày"]]);
+  sh.getRange(2, 1, 2, 1).setValues(fxRows([["Chuyền"], ["Từ ngày"]]));
   sh.getRange(2, 2).setValue(LINES[0]).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(LINES, true).build());
   const today = new Date();
@@ -179,14 +215,14 @@ function setupSummaryControls(ss) {
 // every report column is one XLOOKUP (first match = newest scan).
 function setupData(ss) {
   const sh = tab(ss, T_DATA);
-  sh.getRange(1, 1, 1, 9).setValues([["khoa", "so_tai", "ghi_chu_tai",
+  sh.getRange(1, 1, 1, 9).setValues(fxRows([["khoa", "so_tai", "ghi_chu_tai",
     "ghi_chu_the", "ghi_chu_khac", "cach_nhap", "thoi_gian", "nguoi_quet",
-    "so_heo_con"]]);
+    "so_heo_con"]]));
   const r = (c) => RAW + "!" + c + "2:" + c;
   // HSTACK, not an {a,b} array literal: the literal's column separator
   // depends on the sheet's locale (a comma is the decimal mark in vi_VN)
   // and broke this formula there; a function argument list does not.
-  sh.getRange(2, 1).setFormula(
+  sh.getRange(2, 1).setFormula(fx(
     "=IFERROR(SORT(FILTER(HSTACK(" +
     [r("T"), r("B"), r("U"), r("V"), r("I"), r("G"), r("J"), r("K"), r("S")]
       .join(",") + ")," +
@@ -194,7 +230,7 @@ function setupData(ss) {
     r("O") + "=FALSE," +
     "ISNUMBER(" + r("J") + ")," +
     r("J") + ">=" + SEL_FROM + "," +
-    r("T") + "<>\"\"),7,FALSE),\"\")");
+    r("T") + "<>\"\"),7,FALSE),\"\")"));
   sh.hideSheet();
 }
 
@@ -221,34 +257,34 @@ function setupGestation(ss, house) {
   const cells = zigzag(GEST_ROWS, GEST_MAX);
   const n = cells.length;
   const end = FIRST + n - 1;
-  sh.getRange(1, 1).setFormula("=\"Nhà " + house + " — \"&" + SEL_LINE +
-    "&\" — từ \"&TEXT(" + SEL_FROM + ",\"dd/mm/yyyy\")");
-  sh.getRange(2, 1, 1, 14).setValues([["栏位\nÔ", "耳牌号\nSố tai",
+  sh.getRange(1, 1).setFormula(fx("=\"Nhà " + house + " — \"&" + SEL_LINE +
+    "&\" — từ \"&TEXT(" + SEL_FROM + ",\"dd/mm/yyyy\")"));
+  sh.getRange(2, 1, 1, 14).setValues(fxRows([["栏位\nÔ", "耳牌号\nSố tai",
     "妊娠时间\nNgày mang thai", "耳牌情况\nTình trạng tai",
     "档案卡情况\nTình trạng thẻ", "系统当前状态\nTrạng thái HT",
     "配种批\nLô phối", "最近配种时间\nNgày phối gần nhất",
     "状态是否一致\nKhớp? (tự ghi)", "Ghi chú khác", "Cách nhập",
-    "Giờ quét", "Người quét", "Số tai ở ô"]]);
-  sh.getRange(FIRST, 1, n, 1).setValues(cells.map((c) => [c]));
+    "Giờ quét", "Người quét", "Số tai ở ô"]]));
+  sh.getRange(FIRST, 1, n, 1).setValues(fxRows(cells.map((c) => [c])));
   const A = "$A$" + FIRST + ":$A$" + end;
   const B = "$B$" + FIRST + ":$B$" + end;
   const F = "$F$" + FIRST + ":$F$" + end;
   const H = "$H$" + FIRST + ":$H$" + end;
   const key = "\"" + house + "|\"&" + A;
-  sh.getRange(FIRST, 2).setFormula(look(key, "B"));
-  sh.getRange(FIRST, 3).setFormula("=ARRAYFORMULA(IF((" + F +
-    "=\"妊娠\")+(" + F + "=\"已配种\"),TODAY()-" + H + ",\"\"))");
-  sh.getRange(FIRST, 4).setFormula(look(key, "C"));
-  sh.getRange(FIRST, 5).setFormula(look(key, "D"));
-  sh.getRange(FIRST, 6).setFormula(archive(B, 24));
-  sh.getRange(FIRST, 7).setFormula(archive(B, 27));
-  sh.getRange(FIRST, 8).setFormula(archive(B, 7));
-  sh.getRange(FIRST, 10).setFormula(look(key, "E"));
-  sh.getRange(FIRST, 11).setFormula(look(key, "F"));
-  sh.getRange(FIRST, 12).setFormula(look(key, "G"));
-  sh.getRange(FIRST, 13).setFormula(look(key, "H"));
-  sh.getRange(FIRST, 14).setFormula("=MAP(" + A + ",LAMBDA(k,IF(k=\"\",\"\"," +
-    tagsOnCrate("\"" + house + "|\"&k") + ")))");
+  sh.getRange(FIRST, 2).setFormula(fx(look(key, "B")));
+  sh.getRange(FIRST, 3).setFormula(fx("=ARRAYFORMULA(IF((" + F +
+    "=\"妊娠\")+(" + F + "=\"已配种\"),TODAY()-" + H + ",\"\"))"));
+  sh.getRange(FIRST, 4).setFormula(fx(look(key, "C")));
+  sh.getRange(FIRST, 5).setFormula(fx(look(key, "D")));
+  sh.getRange(FIRST, 6).setFormula(fx(archive(B, 24)));
+  sh.getRange(FIRST, 7).setFormula(fx(archive(B, 27)));
+  sh.getRange(FIRST, 8).setFormula(fx(archive(B, 7)));
+  sh.getRange(FIRST, 10).setFormula(fx(look(key, "E")));
+  sh.getRange(FIRST, 11).setFormula(fx(look(key, "F")));
+  sh.getRange(FIRST, 12).setFormula(fx(look(key, "G")));
+  sh.getRange(FIRST, 13).setFormula(fx(look(key, "H")));
+  sh.getRange(FIRST, 14).setFormula(fx("=MAP(" + A + ",LAMBDA(k,IF(k=\"\",\"\"," +
+    tagsOnCrate("\"" + house + "|\"&k") + ")))"));
   sh.getRange(FIRST, 8, n, 1).setNumberFormat("dd/MM/yyyy");
   sh.getRange(FIRST, 12, n, 1).setNumberFormat("dd/MM HH:mm");
   sh.setFrozenRows(2);
@@ -262,30 +298,30 @@ function setupFarrowing(ss) {
   FARROW_HOUSES.forEach((h) => one.forEach((c) => rows.push([h, c])));
   const n = rows.length;
   const end = FIRST + n - 1;
-  sh.getRange(1, 1).setFormula("=\"Nhà đẻ — \"&" + SEL_LINE +
-    "&\" — từ \"&TEXT(" + SEL_FROM + ",\"dd/mm/yyyy\")");
-  sh.getRange(2, 1, 1, 13).setValues([["单元\nĐơn nguyên", "栏位\nÔ",
+  sh.getRange(1, 1).setFormula(fx("=\"Nhà đẻ — \"&" + SEL_LINE +
+    "&\" — từ \"&TEXT(" + SEL_FROM + ",\"dd/mm/yyyy\")"));
+  sh.getRange(2, 1, 1, 13).setValues(fxRows([["单元\nĐơn nguyên", "栏位\nÔ",
     "耳牌号\nSố tai", "实际盘点仔猪数量\nHeo con thực tế",
     "系统单元\nĐơn nguyên HT", "母猪系统状态\nTrạng thái HT",
     "差异备注\nGhi chú chênh lệch (tự ghi)", "耳牌情况\nTình trạng tai",
     "档案卡情况\nTình trạng thẻ", "Ghi chú khác", "Cách nhập", "Giờ quét",
-    "Số tai ở ô"]]);
-  sh.getRange(FIRST, 1, n, 2).setValues(rows);
+    "Số tai ở ô"]]));
+  sh.getRange(FIRST, 1, n, 2).setValues(fxRows(rows));
   const A = "$A$" + FIRST + ":$A$" + end;
   const B = "$B$" + FIRST + ":$B$" + end;
   const C = "$C$" + FIRST + ":$C$" + end;
   const key = A + "&\"|\"&" + B;
-  sh.getRange(FIRST, 3).setFormula(look(key, "B"));
-  sh.getRange(FIRST, 4).setFormula(look(key, "I"));
-  sh.getRange(FIRST, 5).setFormula(archive(C, 31));
-  sh.getRange(FIRST, 6).setFormula(archive(C, 24));
-  sh.getRange(FIRST, 8).setFormula(look(key, "C"));
-  sh.getRange(FIRST, 9).setFormula(look(key, "D"));
-  sh.getRange(FIRST, 10).setFormula(look(key, "E"));
-  sh.getRange(FIRST, 11).setFormula(look(key, "F"));
-  sh.getRange(FIRST, 12).setFormula(look(key, "G"));
-  sh.getRange(FIRST, 13).setFormula("=MAP(" + A + "," + B +
-    ",LAMBDA(u,o,IF(o=\"\",\"\"," + tagsOnCrate("u&\"|\"&o") + ")))");
+  sh.getRange(FIRST, 3).setFormula(fx(look(key, "B")));
+  sh.getRange(FIRST, 4).setFormula(fx(look(key, "I")));
+  sh.getRange(FIRST, 5).setFormula(fx(archive(C, 31)));
+  sh.getRange(FIRST, 6).setFormula(fx(archive(C, 24)));
+  sh.getRange(FIRST, 8).setFormula(fx(look(key, "C")));
+  sh.getRange(FIRST, 9).setFormula(fx(look(key, "D")));
+  sh.getRange(FIRST, 10).setFormula(fx(look(key, "E")));
+  sh.getRange(FIRST, 11).setFormula(fx(look(key, "F")));
+  sh.getRange(FIRST, 12).setFormula(fx(look(key, "G")));
+  sh.getRange(FIRST, 13).setFormula(fx("=MAP(" + A + "," + B +
+    ",LAMBDA(u,o,IF(o=\"\",\"\"," + tagsOnCrate("u&\"|\"&o") + ")))"));
   sh.getRange(FIRST, 12, n, 1).setNumberFormat("dd/MM HH:mm");
   sh.setFrozenRows(2);
   sh.getRange(2, 1, 1, 13).setFontWeight("bold").setWrap(true);
@@ -295,8 +331,8 @@ function setupSummaryTables(ss) {
   const sh = ss.getSheetByName(T_SUM);
   // gestation: one line per house row
   let r = 6;
-  sh.getRange(r, 1, 1, 6).setValues([["Nhà", "Dãy", "Số con đã quét",
-    "Ô có >1 số tai", "Nhập tay", "Có ghi chú tai/thẻ"]])
+  sh.getRange(r, 1, 1, 6).setValues(fxRows([["Nhà", "Dãy", "Số con đã quét",
+    "Ô có >1 số tai", "Nhập tay", "Có ghi chú tai/thẻ"]]))
     .setFontWeight("bold");
   const first = r + 1;
   const gEnd = FIRST + GEST_ROWS.length * GEST_MAX - 1;
@@ -305,28 +341,28 @@ function setupSummaryTables(ss) {
     GEST_ROWS.forEach((row) => {
       r++;
       const inRow = "(REGEXEXTRACT(" + rng("A") + ",\"^[A-Z]+\")=$B" + r + ")";
-      sh.getRange(r, 1, 1, 6).setValues([[h, row,
+      sh.getRange(r, 1, 1, 6).setValues(fxRows([[h, row,
         "=SUMPRODUCT(" + inRow + "*(" + rng("B") + "<>\"\"))",
         "=SUMPRODUCT(" + inRow + "*ISNUMBER(" + rng("N") + ")*(" +
           rng("N") + ">1))",
         "=SUMPRODUCT(" + inRow + "*(" + rng("K") + "=\"nhap_tay\"))",
         "=SUMPRODUCT(" + inRow + "*(((" + rng("D") + "<>\"\")+(" +
-          rng("E") + "<>\"\"))>0))"]]);
+          rng("E") + "<>\"\"))>0))"]]));
     });
   });
   r++;
-  sh.getRange(r, 1, 1, 6).setValues([["Tổng P1+P2", "",
+  sh.getRange(r, 1, 1, 6).setValues(fxRows([["Tổng P1+P2", "",
     "=SUM(C" + first + ":C" + (r - 1) + ")",
     "=SUM(D" + first + ":D" + (r - 1) + ")",
     "=SUM(E" + first + ":E" + (r - 1) + ")",
-    "=SUM(F" + first + ":F" + (r - 1) + ")"]]).setFontWeight("bold");
+    "=SUM(F" + first + ":F" + (r - 1) + ")"]])).setFontWeight("bold");
 
   // farrowing: piglets counted vs system stock (typed in, per line)
   r += 2;
-  sh.getRange(r, 1, 1, 7).setValues([["产房汇总\nĐơn nguyên",
+  sh.getRange(r, 1, 1, 7).setValues(fxRows([["产房汇总\nĐơn nguyên",
     "Số nái đã quét", "实际存栏\nHeo con thực tế",
     "系统存栏 Chuyền 2\n(tự nhập)", "系统存栏 Chuyền 3\n(tự nhập)",
-    "差异\nChênh lệch (HT − thực tế)", "Nái chưa đếm heo con"]])
+    "差异\nChênh lệch (HT − thực tế)", "Nái chưa đếm heo con"]]))
     .setFontWeight("bold").setWrap(true);
   const fEnd = FIRST + FARROW_HOUSES.length * FARROW_ROWS.length *
     FARROW_MAX - 1;
@@ -335,23 +371,23 @@ function setupSummaryTables(ss) {
   const fFirst = r + 1;
   FARROW_HOUSES.forEach((h) => {
     r++;
-    sh.getRange(r, 1, 1, 7).setValues([[h,
+    sh.getRange(r, 1, 1, 7).setValues(fxRows([[h,
       "=SUMPRODUCT((" + f("A") + "=$A" + r + ")*(" + f("C") + "<>\"\"))",
       "=SUMIF(" + f("A") + ",$A" + r + "," + f("D") + ")",
       "", "",
       "=LET(s,IF(" + SEL_LINE + "=\"Chuyền 2\",D" + r + ",E" + r +
         "),IF(s=\"\",\"\",s-C" + r + "))",
       "=SUMPRODUCT((" + f("A") + "=$A" + r + ")*(" + f("C") + "<>\"\")*(" +
-        f("D") + "=\"\"))"]]);
+        f("D") + "=\"\"))"]]));
   });
   sh.getRange(fFirst, 4, FARROW_HOUSES.length, 2).setBackground("#fde68a");
   r++;
-  sh.getRange(r, 1, 1, 7).setValues([["Tổng",
+  sh.getRange(r, 1, 1, 7).setValues(fxRows([["Tổng",
     "=SUM(B" + fFirst + ":B" + (r - 1) + ")",
     "=SUM(C" + fFirst + ":C" + (r - 1) + ")",
     "=SUM(D" + fFirst + ":D" + (r - 1) + ")",
     "=SUM(E" + fFirst + ":E" + (r - 1) + ")",
     "=SUM(F" + fFirst + ":F" + (r - 1) + ")",
-    "=SUM(G" + fFirst + ":G" + (r - 1) + ")"]]).setFontWeight("bold");
+    "=SUM(G" + fFirst + ":G" + (r - 1) + ")"]])).setFontWeight("bold");
   sh.setFrozenRows(4);
 }
