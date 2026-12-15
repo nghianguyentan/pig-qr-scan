@@ -207,9 +207,10 @@ function archive(tagRange, colIndex) {
 }
 
 // distinct ear tags seen on one crate: >1 means two pigs on one crate
+// (blank, not 0, on an empty crate so the column reads at a glance)
 function tagsOnCrate(keyExpr) {
-  return "COUNTUNIQUEIFS(" + T_DATA + "!$B$2:$B," + T_DATA + "!$A$2:$A," +
-    keyExpr + ")";
+  return "LET(n,COUNTUNIQUEIFS(" + T_DATA + "!$B$2:$B," + T_DATA +
+    "!$A$2:$A," + keyExpr + "),IF(n=0,\"\",n))";
 }
 
 function setupGestation(ss, house) {
