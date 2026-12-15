@@ -30,6 +30,10 @@ tự gửi dữ liệu.
 - Google Sheet tự dựng các tab P1, P2, Nhà đẻ đúng thứ tự ô của file Excel
   kiểm kê + tab Tổng hợp (chọn chuyền, từ ngày) — không phải copy dán.
 
+- Giao diện 2 ngôn ngữ (tiếng Việt / tiếng Trung), đổi bằng nút góc trên;
+  tab ❓ Hướng dẫn. Dữ liệu gửi đi (ghi chú, tên chuyền) giữ nguyên tiếng Việt,
+  chỉ phần hiển thị được dịch. Chữ nằm trong `i18n.js`.
+
 ## Đọc mã
 - Android Chrome: dùng `BarcodeDetector` có sẵn của máy (rất nhanh).
 - iPhone Safari: `jsQR` chạy trong Web Worker, chỉ giải mã ô vuông giữa

@@ -17,8 +17,9 @@
 <body>
 
 <header class="top">
+  <button class="langbtn" id="btnLang" data-i18n="langBtn">中文</button>
   <div class="session" id="sessionName">—</div>
-  <div class="count"><span id="countNum">0</span><small>con</small></div>
+  <div class="count"><span id="countNum">0</span><small data-i18n="unitPigs">con</small></div>
   <div class="net" id="netStatus">●</div>
 </header>
 
@@ -29,7 +30,7 @@
     <div class="aim"></div>
     <div class="flash" id="flash"></div>
     <div class="camoff" id="camOff">
-      <button class="big" id="btnCamStart">▶ Bật camera quét</button>
+      <button class="big" id="btnCamStart" data-i18n="camStart"></button>
     </div>
     <div class="camtools">
       <button id="btnTorch" class="pill" hidden>🔦</button>
@@ -43,25 +44,25 @@
       <span class="posLine" id="posLine">C2</span>
       <span class="posHouse" id="posHouse">P1</span>
       <span class="posRowCell" id="posRowCell">A1</span>
-      <span class="posHint">chạm để sửa</span>
+      <span class="posHint" data-i18n="tapToEdit"></span>
     </button>
-    <button class="dir" id="btnDir" title="Chiều quét">⬇</button>
+    <button class="dir" id="btnDir" data-i18n-title="dirTitle">⬇</button>
   </div>
 
   <div class="endbar" id="endBar" hidden>
-    <div id="endText">Hết dãy</div>
+    <div id="endText"></div>
     <div class="endbtns" id="endBtns"></div>
   </div>
 
   <div class="actions">
-    <button class="act skip" id="btnSkip">⏭ Ô trống</button>
-    <button class="act manual" id="btnManual">⌨ Nhập tay</button>
-    <button class="act undo" id="btnUndo">↶ Hoàn tác</button>
+    <button class="act skip" id="btnSkip" data-i18n="skip"></button>
+    <button class="act manual" id="btnManual" data-i18n="manual"></button>
+    <button class="act undo" id="btnUndo" data-i18n="undo"></button>
   </div>
 
   <div class="last" id="lastBox">
     <div class="lastHead">
-      <span>Con vừa quét:</span>
+      <span data-i18n="lastScanned"></span>
       <b id="lastTag">—</b>
       <span id="lastPos"></span>
     </div>
@@ -82,7 +83,7 @@
     <select id="filterHouse"></select>
     <select id="filterRow"></select>
   </div>
-  <input id="search" type="search" placeholder="Tìm số tai / ô (vd A12)">
+  <input id="search" type="search" data-i18n-ph="searchPh">
   <div class="rowsum" id="rowSum" hidden></div>
   <div class="listsum" id="listSum"></div>
   <ul class="rlist" id="rList"></ul>
@@ -91,57 +92,63 @@
 <!-- ============ TAB: ĐỒNG BỘ / CÀI ĐẶT ============ -->
 <main id="tab-set" class="tab">
   <section class="card">
-    <h3>Đợt quét</h3>
+    <h3 data-i18n="secSession"></h3>
     <div id="sessionInfo"></div>
-    <label>Tên đợt quét mới
-      <input id="newSessionName" placeholder="vd Kiểm nái P1 15/12">
+    <label><span data-i18n="newSessionName"></span>
+      <input id="newSessionName" data-i18n-ph="newSessionPh">
     </label>
-    <button class="wide" id="btnNewSession">＋ Bắt đầu đợt quét mới</button>
-    <p class="hint">Số tai chỉ bị chặn trùng trong cùng một đợt quét.</p>
-    <label>Chuyển sang đợt cũ
+    <button class="wide" id="btnNewSession" data-i18n="newSessionBtn"></button>
+    <p class="hint" data-i18n="sessionHint"></p>
+    <label><span data-i18n="switchSession"></span>
       <select id="sessionSelect"></select>
     </label>
   </section>
 
   <section class="card">
-    <h3>Đồng bộ &amp; xuất dữ liệu</h3>
+    <h3 data-i18n="secSync"></h3>
     <div id="syncInfo"></div>
-    <button class="wide primary" id="btnSync">⟳ Gửi dữ liệu ngay</button>
-    <button class="wide" id="btnExport">⤓ Xuất file CSV / chia sẻ</button>
-    <label>Địa chỉ nhận dữ liệu (URL)
+    <button class="wide primary" id="btnSync" data-i18n="syncNow"></button>
+    <button class="wide" id="btnExport" data-i18n="exportCsv"></button>
+    <label><span data-i18n="syncUrl"></span>
       <input id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec">
     </label>
-    <p class="hint">Không có mạng: dữ liệu vẫn lưu trên máy. Có mạng lại sẽ tự gửi.</p>
+    <p class="hint" data-i18n="syncHint"></p>
   </section>
 
   <section class="card">
-    <h3>Cài đặt</h3>
-    <label>Tên người quét
-      <input id="scannerName" placeholder="vd Anh Tuấn">
+    <h3 data-i18n="secSettings"></h3>
+    <label><span data-i18n="scannerName"></span>
+      <input id="scannerName" data-i18n-ph="scannerPh">
     </label>
-    <label>Đầu số tai (cách nhau dấu phẩy)
+    <label><span data-i18n="prefixesLbl"></span>
       <input id="prefixes">
     </label>
-    <label>Ghi chú nhanh (cách nhau dấu phẩy)
+    <label><span data-i18n="notesLbl"></span>
       <input id="noteList">
     </label>
-    <label class="row"><input type="checkbox" id="optSound"> Âm thanh</label>
-    <label class="row"><input type="checkbox" id="optVibrate"> Rung (Android)</label>
-    <button class="wide" id="btnSaveSettings">Lưu cài đặt</button>
+    <label class="row"><input type="checkbox" id="optSound"> <span data-i18n="sound"></span></label>
+    <label class="row"><input type="checkbox" id="optVibrate"> <span data-i18n="vibrate"></span></label>
+    <button class="wide" id="btnSaveSettings" data-i18n="saveSettings"></button>
   </section>
   <p class="ver" id="ver"></p>
 </main>
 
+<!-- ============ TAB: HƯỚNG DẪN ============ -->
+<main id="tab-help" class="tab">
+  <div id="helpBody"></div>
+</main>
+
 <nav class="tabs">
-  <button data-tab="scan" class="active">📷 Quét</button>
-  <button data-tab="list">📋 Danh sách</button>
-  <button data-tab="set">⚙ Đồng bộ</button>
+  <button data-tab="scan" class="active" data-i18n="tabScan"></button>
+  <button data-tab="list" data-i18n="tabList"></button>
+  <button data-tab="set" data-i18n="tabSet"></button>
+  <button data-tab="help" data-i18n="tabHelp"></button>
 </nav>
 
 <!-- ============ MODAL: SỬA VỊ TRÍ ============ -->
 <div class="modal" id="posModal" hidden>
   <div class="sheet">
-    <h3>Vị trí ô bắt đầu quét</h3>
+    <h3 data-i18n="posTitle"></h3>
     <div class="seg" id="lineSeg"></div>
     <div class="houses" id="houseSeg"></div>
     <div class="rowgrid" id="rowGrid"></div>
@@ -154,12 +161,12 @@
     </div>
     <div class="keypad" id="posKeypad"></div>
     <div class="seg" id="dirSeg">
-      <button data-dir="1">⬇ Xuống</button>
-      <button data-dir="-1">⬆ Lên</button>
+      <button data-dir="1"></button>
+      <button data-dir="-1"></button>
     </div>
     <div class="modalbtns">
-      <button id="posCancel">Huỷ</button>
-      <button class="primary" id="posOk">Đặt vị trí</button>
+      <button id="posCancel" data-i18n="cancel"></button>
+      <button class="primary" id="posOk" data-i18n="setPos"></button>
     </div>
   </div>
 </div>
@@ -167,14 +174,14 @@
 <!-- ============ MODAL: NHẬP TAY ============ -->
 <div class="modal" id="manModal" hidden>
   <div class="sheet">
-    <h3>Nhập tay số tai — ô <span id="manPos"></span></h3>
+    <h3><span data-i18n="manTitle"></span> <span id="manPos"></span></h3>
     <div class="prefixes" id="prefixBox"></div>
     <div class="mandisp" id="manDisp">&nbsp;</div>
     <div class="notes" id="manNotes"></div>
     <div class="keypad big" id="manKeypad"></div>
     <div class="modalbtns">
-      <button id="manCancel">Huỷ</button>
-      <button class="primary" id="manOk">✓ Lưu</button>
+      <button id="manCancel" data-i18n="cancel"></button>
+      <button class="primary" id="manOk" data-i18n="save"></button>
     </div>
   </div>
 </div>
@@ -182,22 +189,22 @@
 <!-- ============ MODAL: SỬA BẢN GHI ============ -->
 <div class="modal" id="editModal" hidden>
   <div class="sheet">
-    <h3>Sửa bản ghi</h3>
-    <label>Số tai <input id="editTag"></label>
+    <h3 data-i18n="editTitle"></h3>
+    <label><span data-i18n="fTag"></span> <input id="editTag"></label>
     <div class="editpos">
-      <label>Chuyền <select id="editLine"></select></label>
-      <label>Nhà <select id="editHouse"></select></label>
-      <label>Dãy <select id="editRow"></select></label>
-      <label>Ô <input id="editCell" type="number" min="1" inputmode="numeric"></label>
+      <label><span data-i18n="fLine"></span> <select id="editLine"></select></label>
+      <label><span data-i18n="fHouse"></span> <select id="editHouse"></select></label>
+      <label><span data-i18n="fRow"></span> <select id="editRow"></select></label>
+      <label><span data-i18n="fCell"></span> <input id="editCell" type="number" min="1" inputmode="numeric"></label>
     </div>
-    <label id="editPigletsBox">Số heo con
+    <label id="editPigletsBox"><span data-i18n="fPiglets"></span>
       <input id="editPiglets" type="number" min="0" inputmode="numeric"></label>
     <div class="notes" id="editNotes"></div>
-    <label>Ghi chú thêm <input id="editFree"></label>
+    <label><span data-i18n="fMemo"></span> <input id="editFree"></label>
     <div class="modalbtns">
-      <button class="danger" id="editDelete">Xoá</button>
-      <button id="editCancel">Huỷ</button>
-      <button class="primary" id="editOk">Lưu</button>
+      <button class="danger" id="editDelete" data-i18n="del"></button>
+      <button id="editCancel" data-i18n="cancel"></button>
+      <button class="primary" id="editOk" data-i18n="saveEdit"></button>
     </div>
   </div>
 </div>

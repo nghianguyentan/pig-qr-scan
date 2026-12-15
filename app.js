@@ -5,8 +5,11 @@ import {
   classifyScan, occupant, toggleNote, toCSV,
 } from "./core.js";
 import * as db from "./db.js";
+import {
+  t, setLang, getLang, applyStatic, noteLabel, lineLabel, lineShort,
+} from "./i18n.js";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
@@ -163,11 +166,11 @@ async function addRecord(tag, method, notes = []) {
   cooldownUntil = Date.now() + 700;
   if (occ) {
     feedback("warn");
-    toast(`⚠ ${posLabel(rec)} đã có ${occ.tag} — kiểm tra lại vị trí`,
+    toast(t("occWarn", { pos: posLabel(rec), tag: occ.tag }),
       "warn", 3500);
   } else {
     feedback("ok");
-    toast(`✓ ${tag} → ${posLabel(rec)}`, "ok", 1200);
+    toast(t("okScan", { tag, pos: posLabel(rec) }), "ok", 1200);
   }
   render();
   scheduleSync();
@@ -192,14 +195,14 @@ function onDecoded(raw) {
   if (c.action === "duplicate") {
     warnOnce("dup:" + tag, () => {
       feedback("bad");
-      toast(`✖ TRÙNG ${tag} — đã quét ở ${posLabel(c.prev)}`, "bad", 3000);
+      toast(t("dup", { tag, pos: posLabel(c.prev) }), "bad", 3000);
     });
     return;
   }
   if (c.action === "end") {
     warnOnce("end", () => {
       feedback("bad");
-      toast("Hết dãy — chọn dãy tiếp theo", "bad", 2500);
+      toast(t("endRow"), "bad", 2500);
     });
     return;
   }
@@ -207,10 +210,10 @@ function onDecoded(raw) {
 }
 
 async function skipCell() {
-  if (pos.end) { toast("Hết dãy — chọn dãy tiếp theo", "bad"); return; }
+  if (pos.end) { toast(t("endRow"), "bad"); return; }
   history.push({ type: "skip", posBefore: { ...pos } });
   recent.push({ type: "skip", label: posLabel(pos) });
-  toast(`⏭ Bỏ qua ô trống ${posLabel(pos)}`, "info", 900);
+  toast(t("skipped", { pos: posLabel(pos) }), "info", 900);
   feedback("info");
   pos = stepPos(pos, dir);
   await savePos();
@@ -219,15 +222,15 @@ async function skipCell() {
 
 async function undo() {
   const h = history.pop();
-  if (!h) { toast("Không còn gì để hoàn tác", "info"); return; }
+  if (!h) { toast(t("nothingUndo"), "info"); return; }
   recent.pop();
   if (h.type === "scan") {
     const r = records.find((x) => x.id === h.id);
     if (r) await removeRecord(r);
-    toast(`↶ Đã xoá ${r ? r.tag : ""}, quay lại ${posLabel(h.posBefore)}`,
+    toast(t("undoneScan", { tag: r ? r.tag : "", pos: posLabel(h.posBefore) }),
       "info", 1800);
   } else {
-    toast(`↶ Quay lại ${posLabel(h.posBefore)}`, "info");
+    toast(t("undoneSkip", { pos: posLabel(h.posBefore) }), "info");
   }
   pos = { ...h.posBefore, end: false };
   lastTag = null;
@@ -296,7 +299,7 @@ async function startCamera() {
       },
     });
   } catch (e) {
-    toast("Không mở được camera: " + (e.name || e), "bad", 4000);
+    toast(t("camFail", { e: e.name || e }), "bad", 4000);
     return;
   }
   video.srcObject = stream;
@@ -367,7 +370,7 @@ async function toggleTorch() {
   if (!track) return;
   torchOn = !torchOn;
   try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); }
-  catch (e) { toast("Máy không hỗ trợ đèn", "info"); }
+  catch (e) { toast(t("noTorch"), "info"); }
 }
 
 // ---------------------------------------------------------- render: scan
@@ -376,7 +379,7 @@ function render() {
   $("countNum").textContent = recs.length;
   $("sessionName").textContent = session.name;
   $("posHouse").textContent = pos.house;
-  $("posLine").textContent = line.replace("Chuyền ", "C");
+  $("posLine").textContent = lineShort(line);
   $("posRowCell").textContent = `${pos.row}${pos.cell}`;
   $("btnPos").classList.toggle("end", !!pos.end);
   $("btnDir").textContent = dir > 0 ? "⬇" : "⬆";
@@ -393,7 +396,7 @@ function renderEndBar() {
   if (!pos.end) { bar.hidden = true; return; }
   bar.hidden = false;
   $("endText").textContent =
-    `Đã hết dãy ${pos.row} (${pos.house}) — chọn dãy tiếp theo:`;
+    t("endText", { row: pos.row, house: pos.house });
   const box = $("endBtns");
   box.innerHTML = "";
   const add = (label, fn) => {
@@ -414,22 +417,24 @@ function renderEndBar() {
   if (nr) {
     // zig-zag walk first (A up to 110, then B back down from 110),
     // the order the farm's own stocktake sheet lists crates in
+    const up = t("nextRowFrom", { row: nr, cell: max, arrow: "⬆" });
+    const down = t("nextRowFrom", { row: nr, cell: 1, arrow: "⬇" });
     const first = dir > 0
-      ? [`Dãy ${nr} từ ô ${max} ⬆`, () => go(pos.house, nr, max, -1)]
-      : [`Dãy ${nr} từ ô 1 ⬇`, () => go(pos.house, nr, CELL_MIN, 1)];
+      ? [up, () => go(pos.house, nr, max, -1)]
+      : [down, () => go(pos.house, nr, CELL_MIN, 1)];
     const second = dir > 0
-      ? [`Dãy ${nr} từ ô 1 ⬇`, () => go(pos.house, nr, CELL_MIN, 1)]
-      : [`Dãy ${nr} từ ô ${max} ⬆`, () => go(pos.house, nr, max, -1)];
+      ? [down, () => go(pos.house, nr, CELL_MIN, 1)]
+      : [up, () => go(pos.house, nr, max, -1)];
     add(...first);
     add(...second);
   } else {
     const hi = HOUSES.indexOf(pos.house);
     const nh = HOUSES[hi + 1];
     if (nh) {
-      add(`Nhà ${nh} dãy A từ ô 1 ⬇`, () => go(nh, "A", CELL_MIN, 1));
+      add(t("nextHouse", { house: nh }), () => go(nh, "A", CELL_MIN, 1));
     }
   }
-  add("Chọn vị trí khác…", openPosModal);
+  add(t("otherPos"), openPosModal);
 }
 
 function lastRecord() {
@@ -441,7 +446,7 @@ function noteChips(box, rec, onChange) {
   for (const n of settings.notes) {
     const b = document.createElement("button");
     b.className = "chip" + (rec && (rec.notes || []).includes(n) ? " on" : "");
-    b.textContent = n;
+    b.textContent = noteLabel(n);
     b.disabled = !rec;
     b.onclick = () => onChange(n);
     box.appendChild(b);
@@ -452,7 +457,8 @@ function renderLast() {
   const r = lastRecord();
   $("lastTag").textContent = r ? r.tag : "—";
   $("lastPos").textContent = r
-    ? `${posLabel(r)}${r.method === "manual" ? " · nhập tay" : ""}` : "";
+    ? `${lineShort(r.line)} ${posLabel(r)}` +
+      (r.method === "manual" ? t("manualTag") : "") : "";
   const box = $("quickNotes");
   noteChips(box, r, async (n) => {
     r.notes = toggleNote(r.notes, n);
@@ -462,12 +468,13 @@ function renderLast() {
   });
   const more = document.createElement("button");
   more.className = "chip add";
-  more.textContent = "＋ Ghi chú khác";
+  more.textContent = t("moreNote");
   more.disabled = !r;
   more.onclick = async () => {
-    const t = prompt(`Ghi chú cho ${r.tag} (${posLabel(r)}):`, r.memo || "");
-    if (t === null) return;
-    r.memo = t.trim();
+    const txt = prompt(t("notePrompt", { tag: r.tag, pos: posLabel(r) }),
+      r.memo || "");
+    if (txt === null) return;
+    r.memo = txt.trim();
     await updateRecord(r);
     renderLast();
   };
@@ -488,12 +495,12 @@ function renderPiglets(r) {
   if (!r || !isFarrowing(r.house)) { box.hidden = true; return; }
   box.hidden = false;
   $("pigletHead").textContent = r.piglets == null
-    ? `Số heo con của ${r.tag}:` : `Số heo con: ${r.piglets} con`;
+    ? t("pigletAsk", { tag: r.tag }) : t("pigletSet", { n: r.piglets });
   const grid = $("pigletGrid");
   grid.innerHTML = "";
   for (let n = 0; n <= 20; n++) {
     const b = document.createElement("button");
-    b.textContent = n;
+    b.textContent = noteLabel(n);
     b.className = r.piglets === n ? "on" : "";
     b.onclick = async () => {
       r.piglets = r.piglets === n ? null : n;
@@ -513,7 +520,8 @@ function renderRecent() {
     const li = document.createElement("li");
     if (ev.type === "skip") {
       li.className = "skip";
-      li.innerHTML = `<span>— ô trống —</span><span class="p"></span>`;
+      li.innerHTML = `<span></span><span class="p"></span>`;
+      li.querySelector("span").textContent = t("emptyCell");
       li.querySelector(".p").textContent = ev.label;
     } else {
       const r = records.find((x) => x.id === ev.id);
@@ -521,7 +529,7 @@ function renderRecent() {
       li.innerHTML = `<span class="t"></span><span class="p"></span>`;
       li.querySelector(".t").textContent =
         r.tag + (r.method === "manual" ? " ⌨" : "") +
-        (r.piglets != null ? ` · ${r.piglets} con` : "") +
+        (r.piglets != null ? t("pigletShort", { n: r.piglets }) : "") +
         ((r.notes || []).length || r.memo ? " 📝" : "");
       li.querySelector(".p").textContent = posLabel(r);
       li.onclick = () => openEdit(r);
@@ -545,7 +553,7 @@ function renderPosModal() {
   ls.innerHTML = "";
   for (const l of LINES) {
     const b = document.createElement("button");
-    b.textContent = l;
+    b.textContent = lineLabel(l);
     b.className = draft.line === l ? "on" : "";
     b.onclick = () => { draft.line = l; renderPosModal(); };
     ls.appendChild(b);
@@ -574,10 +582,10 @@ function renderPosModal() {
     rg.appendChild(b);
   }
   $("cellNum").textContent = draft.cell;
-  $("cellMaxHint").textContent = `ô 1–${cellMax(draft.house)}`;
+  $("cellMaxHint").textContent = t("cellRange", { n: cellMax(draft.house) });
   const mx = cellMax(draft.house);
-  $("dirSeg").children[0].textContent = `⬇ Xuống (1→${mx})`;
-  $("dirSeg").children[1].textContent = `⬆ Lên (${mx}→1)`;
+  $("dirSeg").children[0].textContent = t("dirDown", { a: 1, b: mx });
+  $("dirSeg").children[1].textContent = t("dirUp", { a: 1, b: mx });
   for (const b of $("dirSeg").children) {
     b.className = Number(b.dataset.dir) === draft.dir ? "on" : "";
   }
@@ -592,7 +600,8 @@ function buildPosKeypad() {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "1↺"];
   for (const k of keys) {
     const b = document.createElement("button");
-    b.textContent = k === "1↺" ? "Ô 1" : k;
+    b.textContent = k === "1↺" ? t("cellOne") : k;
+    if (k === "1↺") b.dataset.i18n = "cellOne";
     if (k === "⌫" || k === "1↺") b.className = "fn";
     b.onclick = () => {
       if (k === "⌫") {
@@ -630,7 +639,8 @@ function buildPosKeypad() {
     lastTag = null;
     await savePos();
     $("posModal").hidden = true;
-    toast(`${line} · bắt đầu từ ${posLabel(pos)} ${dir > 0 ? "⬇" : "⬆"}`,
+    toast(t("startFrom", { line: lineLabel(line), pos: posLabel(pos),
+      arrow: dir > 0 ? "⬇" : "⬆" }),
       "info");
     render();
   };
@@ -640,7 +650,7 @@ async function toggleDir() {
   dir = -dir;
   if (pos.end) pos = stepPos({ ...pos, end: false }, dir);
   await savePos();
-  toast(dir > 0 ? "⬇ Quét xuống (ô tăng dần)" : "⬆ Quét lên (ô giảm dần)",
+  toast(dir > 0 ? t("dirDownToast") : t("dirUpToast"),
     "info", 1000);
   render();
 }
@@ -649,7 +659,7 @@ async function toggleDir() {
 let man = { prefix: "", digits: "", notes: [] };
 
 function openManual() {
-  if (pos.end) { toast("Hết dãy — chọn dãy tiếp theo", "bad"); return; }
+  if (pos.end) { toast(t("endRow"), "bad"); return; }
   man = { prefix: man.prefix || settings.prefixes[0] || "", digits: "",
     notes: [] };
   $("manPos").textContent = posLabel(pos);
@@ -683,7 +693,7 @@ function renderManual(err) {
   for (const n of settings.notes) {
     const b = document.createElement("button");
     b.className = "chip" + (man.notes.includes(n) ? " on" : "");
-    b.textContent = n;
+    b.textContent = noteLabel(n);
     b.onclick = () => { man.notes = toggleNote(man.notes, n); renderManual(); };
     nb.appendChild(b);
   }
@@ -708,15 +718,15 @@ function buildManKeypad() {
   $("manCancel").onclick = () => ($("manModal").hidden = true);
   $("manOk").onclick = async () => {
     const tag = manTag();
-    if (!man.digits) { toast("Chưa nhập số", "bad"); return; }
+    if (!man.digits) { toast(t("noDigits"), "bad"); return; }
     const c = classifyScan({ tag, records: sessRecs(), lastTag: null, pos });
     if (c.action === "duplicate") {
       feedback("bad");
       renderManual(true);
-      alert(`TRÙNG: ${tag} đã quét ở ${posLabel(c.prev)}`);
+      alert(t("dupAlert", { tag, pos: posLabel(c.prev) }));
       return;
     }
-    if (c.action === "end") { toast("Hết dãy", "bad"); return; }
+    if (c.action === "end") { toast(t("endRow"), "bad"); return; }
     $("manModal").hidden = true;
     await addRecord(tag, "manual", man.notes.slice());
   };
@@ -736,12 +746,12 @@ function renderRowSummary(recs, f) {
   box.innerHTML = "";
   if (!f.house) { box.hidden = true; return; }
   box.hidden = false;
-  const lineTxt = f.line || "mọi chuyền";
+  const lineTxt = f.line ? lineLabel(f.line) : t("allLines");
   if (!f.row) {
     // whole house: one tappable count per row
     const head = document.createElement("div");
     head.className = "rsHead";
-    head.textContent = `Nhà ${f.house} (${lineTxt}) — chạm dãy để xem:`;
+    head.textContent = t("houseTap", { house: f.house, line: lineTxt });
     box.appendChild(head);
     const grid = document.createElement("div");
     grid.className = "rsGrid";
@@ -756,10 +766,10 @@ function renderRowSummary(recs, f) {
       grid.appendChild(b);
     }
     box.appendChild(grid);
-    const t = document.createElement("div");
-    t.className = "rsFoot";
-    t.textContent = `Tổng nhà ${f.house}: ${total} con`;
-    box.appendChild(t);
+    const foot = document.createElement("div");
+    foot.className = "rsFoot";
+    foot.textContent = t("houseTotal", { house: f.house, n: total });
+    box.appendChild(foot);
     return;
   }
   const s = rowSummary(recs, f.house, f.row);
@@ -767,16 +777,17 @@ function renderRowSummary(recs, f) {
     `<div class="rsHead"></div><div class="rsBig"></div>` +
     `<div class="rsFoot"></div>`;
   box.querySelector(".rsHead").textContent =
-    `Nhà ${f.house} · Dãy ${f.row} (${lineTxt})`;
-  box.querySelector(".rsBig").textContent = `${s.pigs} con`;
+    t("rowHead", { house: f.house, row: f.row, line: lineTxt });
+  box.querySelector(".rsBig").textContent = t("rowBig", { n: s.pigs });
   const parts = [
-    `${s.cellsUsed}/${s.cellsTotal} ô có heo`,
-    `${s.cellsTotal - s.cellsUsed} ô chưa quét/trống`,
+    t("cellsUsed", { a: s.cellsUsed, b: s.cellsTotal }),
+    t("cellsFree", { n: s.cellsTotal - s.cellsUsed }),
   ];
-  if (s.manual) parts.push(`${s.manual} nhập tay`);
-  if (s.conflicts) parts.push(`⚠ ${s.conflicts} con trùng ô`);
+  if (s.manual) parts.push(t("nManual", { n: s.manual }));
+  if (s.conflicts) parts.push(t("nConflict", { n: s.conflicts }));
   if (isFarrowing(f.house)) {
-    parts.push(`heo con: ${s.piglets} (đã đếm ${s.pigletsCounted}/${s.pigs} nái)`);
+    parts.push(t("pigletsSum",
+      { n: s.piglets, a: s.pigletsCounted, b: s.pigs }));
   }
   box.querySelector(".rsFoot").textContent = parts.join(" · ");
 }
@@ -799,9 +810,9 @@ function renderList() {
   const noted = recs.filter((r) => (r.notes || []).length || r.memo).length;
   const conflicts = Object.values(cellCount).filter((n) => n > 1).length;
   $("listSum").textContent =
-    `Cả đợt: ${recs.length} con · ${manual} nhập tay · ${noted} có ghi chú` +
-    (conflicts ? ` · ⚠ ${conflicts} ô bị trùng vị trí` : "") +
-    (shown.length !== recs.length ? ` · đang hiện ${shown.length}` : "");
+    t("listSum", { n: recs.length, m: manual, k: noted }) +
+    (conflicts ? t("listConflicts", { n: conflicts }) : "") +
+    (shown.length !== recs.length ? t("listShown", { n: shown.length }) : "");
   const ul = $("rList");
   ul.innerHTML = "";
   for (const r of shown.slice(0, 600)) {
@@ -813,12 +824,13 @@ function renderList() {
     li.querySelector(".p").textContent = `${r.row}${r.cell}`;
     li.querySelector(".t").textContent =
       r.tag + (r.piglets != null ? ` · ${r.piglets} con` : "");
-    li.querySelector(".s").textContent = r.synced ? "✓ đã gửi" : "• chưa gửi";
+    li.querySelector(".s").textContent = r.synced ? t("synced") : t("unsynced");
     li.querySelector(".m").textContent =
-      `${r.line || "?"} · ${r.house} · ${r.time.slice(11, 16)} ` +
+      `${lineLabel(r.line)} · ${r.house} · ${r.time.slice(11, 16)} ` +
       `${r.time.slice(8, 10)}/${r.time.slice(5, 7)}` +
-      (r.method === "manual" ? " · nhập tay" : "");
-    const notes = [...(r.notes || []), r.memo].filter(Boolean).join(" · ");
+      (r.method === "manual" ? t("manualTag") : "");
+    const notes = [...(r.notes || []).map(noteLabel), r.memo]
+      .filter(Boolean).join(" · ");
     li.querySelector(".n").textContent = notes ? "📝 " + notes : "";
     li.onclick = () => openEdit(r);
     ul.appendChild(li);
@@ -828,21 +840,56 @@ function renderList() {
 function fillRowSelect(sel, house, allLabel) {
   sel.innerHTML = "";
   if (allLabel) sel.add(new Option(allLabel, ""));
-  for (const r of houseRows(house || "P1")) sel.add(new Option(`Dãy ${r}`, r));
+  for (const r of houseRows(house || "P1")) {
+    sel.add(new Option(t("row", { r }), r));
+  }
+}
+
+function fillFilterOptions() {
+  const fl = $("filterLine"), fh = $("filterHouse"), fr = $("filterRow");
+  const keep = [fl.value, fh.value, fr.value];
+  fl.innerHTML = "";
+  fl.add(new Option(t("allLines"), ""));
+  for (const l of LINES) fl.add(new Option(lineLabel(l), l));
+  fh.innerHTML = "";
+  fh.add(new Option(t("allHouses"), ""));
+  for (const h of HOUSES) fh.add(new Option(t("house", { h }), h));
+  fl.value = keep[0];
+  fh.value = keep[1];
+  fillRowSelect(fr, fh.value, t("allRows"));
+  fr.value = keep[2];
+  fr.disabled = !fh.value;
+}
+
+function fillEditLines() {
+  const sel = $("editLine");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  for (const l of LINES) sel.add(new Option(lineLabel(l), l));
+  if (keep) sel.value = keep;
+}
+
+// Language button: everything on screen is rebuilt in the new language.
+async function switchLang() {
+  setLang(getLang() === "vi" ? "zh" : "vi");
+  await db.setMeta("lang", getLang());
+  applyStatic();
+  $("ver").textContent = t("version", { v: VERSION });
+  fillFilterOptions();
+  fillEditLines();
+  if (!$("posModal").hidden) renderPosModal();
+  if (!$("manModal").hidden) renderManual();
+  if (!$("editModal").hidden) renderEditNotes();
+  render();
 }
 
 function buildRowFilter() {
+  fillFilterOptions();
   const fl = $("filterLine");
-  fl.add(new Option("Mọi chuyền", ""));
-  for (const l of LINES) fl.add(new Option(l, l));
   const fh = $("filterHouse");
-  fh.add(new Option("Mọi nhà", ""));
-  for (const h of HOUSES) fh.add(new Option(`Nhà ${h}`, h));
-  fillRowSelect($("filterRow"), "", "Mọi dãy");
-  $("filterRow").disabled = true;
   fl.onchange = renderList;
   fh.onchange = () => {
-    fillRowSelect($("filterRow"), fh.value, "Mọi dãy");
+    fillRowSelect($("filterRow"), fh.value, t("allRows"));
     $("filterRow").disabled = !fh.value;
     renderList();
   };
@@ -875,14 +922,14 @@ function renderEditNotes() {
   for (const n of settings.notes) {
     const b = document.createElement("button");
     b.className = "chip" + (editNotes.includes(n) ? " on" : "");
-    b.textContent = n;
+    b.textContent = noteLabel(n);
     b.onclick = () => { editNotes = toggleNote(editNotes, n); renderEditNotes(); };
     box.appendChild(b);
   }
 }
 
 function buildEdit() {
-  for (const l of LINES) $("editLine").add(new Option(l, l));
+  fillEditLines();
   for (const h of HOUSES) $("editHouse").add(new Option(h, h));
   $("editHouse").onchange = () => {
     const h = $("editHouse").value;
@@ -893,7 +940,9 @@ function buildEdit() {
   };
   $("editCancel").onclick = () => ($("editModal").hidden = true);
   $("editDelete").onclick = async () => {
-    if (!confirm(`Xoá ${editing.tag} ở ${posLabel(editing)}?`)) return;
+    if (!confirm(t("confirmDel", { tag: editing.tag, pos: posLabel(editing) }))) {
+      return;
+    }
     await removeRecord(editing);
     if (lastRecordId === editing.id) lastRecordId = null;
     if (lastTag === editing.tag) lastTag = null;
@@ -905,19 +954,19 @@ function buildEdit() {
     const house = $("editHouse").value;
     const cell = Number($("editCell").value);
     const max = cellMax(house);
-    if (!tag) { alert("Số tai trống"); return; }
+    if (!tag) { alert(t("tagEmpty")); return; }
     if (!Number.isInteger(cell) || cell < CELL_MIN || cell > max) {
-      alert(`Nhà ${house}: ô phải từ 1 đến ${max}`);
+      alert(t("cellRangeErr", { house, max }));
       return;
     }
     const pv = $("editPiglets").value.trim();
     const piglets = isFarrowing(house) && pv !== "" ? Number(pv) : null;
     if (piglets != null && !(Number.isInteger(piglets) && piglets >= 0)) {
-      alert("Số heo con không hợp lệ");
+      alert(t("pigletErr"));
       return;
     }
     const dup = sessRecs().find((x) => x.id !== editing.id && x.tag === tag);
-    if (dup && !confirm(`${tag} đã có ở ${posLabel(dup)}. Vẫn lưu?`)) return;
+    if (dup && !confirm(t("dupConfirm", { tag, pos: posLabel(dup) }))) return;
     Object.assign(editing, {
       tag,
       line: $("editLine").value,
@@ -936,22 +985,23 @@ function buildEdit() {
 
 // ------------------------------------------------------ sessions/settings
 function newSessionObj(name) {
-  return { id: uuid(), name: name || `Đợt ${today()}`, created: localISO() };
+  return { id: uuid(), name: name || t("sessionDefault", { d: today() }), created: localISO() };
 }
 
 function renderSettings() {
   const recs = sessRecs();
   $("sessionInfo").textContent =
-    `Đang quét: ${session.name} — ${recs.length} con`;
+    t("sessionNow", { name: session.name, n: recs.length });
   const sel = $("sessionSelect");
   sel.innerHTML = "";
   for (const s of [...sessions].reverse()) {
     const n = records.filter((r) => r.sessionId === s.id && !r.deleted).length;
-    sel.add(new Option(`${s.name} (${n} con)`, s.id, false, s.id === session.id));
+    sel.add(new Option(t("sessionOpt", { name: s.name, n }), s.id, false,
+      s.id === session.id));
   }
   const pending = records.filter((r) => !r.synced).length;
   $("syncInfo").textContent = pending
-    ? `${pending} bản ghi chưa gửi.` : "Đã gửi hết.";
+    ? t("pendingN", { n: pending }) : t("allSent");
   $("scannerName").value = settings.scanner;
   $("prefixes").value = settings.prefixes.join(", ");
   $("noteList").value = settings.notes.join(", ");
@@ -972,13 +1022,13 @@ function buildSettings() {
     settings.vibrate = $("optVibrate").checked;
     settings.syncUrl = $("syncUrl").value.trim();
     await db.setMeta("settings", settings);
-    toast("Đã lưu cài đặt", "ok");
+    toast(t("settingsSaved"), "ok");
     render();
   };
   $("btnNewSession").onclick = async () => {
     const name = $("newSessionName").value.trim();
-    if (!confirm(`Bắt đầu đợt quét mới "${name || "Đợt " + today()}"?` +
-      "\nĐợt cũ vẫn được giữ lại.")) return;
+    if (!confirm(t("confirmNewSession",
+      { name: name || t("sessionDefault", { d: today() }) }))) return;
     session = newSessionObj(name);
     sessions.push(session);
     resetRun();
@@ -986,7 +1036,7 @@ function buildSettings() {
     await savePos();
     $("newSessionName").value = "";
     render();
-    toast("Đã tạo đợt quét mới", "ok");
+    toast(t("sessionCreated"), "ok");
   };
   $("sessionSelect").onchange = async (e) => {
     const s = sessions.find((x) => x.id === e.target.value);
@@ -1034,12 +1084,12 @@ function renderNet() {
   el.className = "net";
   if (!navigator.onLine) {
     el.classList.add("off");
-    el.textContent = pending ? `Mất mạng · ${pending} chờ` : "Mất mạng";
+    el.textContent = pending ? t("netOffN", { n: pending }) : t("netOff");
   } else if (pending) {
     el.classList.add("pending");
-    el.textContent = syncing ? "Đang gửi…" : `${pending} chờ gửi`;
+    el.textContent = syncing ? t("sending") : t("pendingShort", { n: pending });
   } else {
-    el.textContent = "✓ Đã gửi";
+    el.textContent = t("netOk");
   }
 }
 
@@ -1052,13 +1102,13 @@ async function syncNow(manual) {
   renderNet();
   if (syncing) return;
   const batch = records.filter((r) => !r.synced);
-  if (!batch.length) { if (manual) toast("Không có gì cần gửi", "info"); return; }
+  if (!batch.length) { if (manual) toast(t("nothingToSend"), "info"); return; }
   if (!settings.syncUrl) {
-    if (manual) toast("Chưa cài địa chỉ nhận dữ liệu (URL)", "bad", 3000);
+    if (manual) toast(t("noUrl"), "bad", 3000);
     return;
   }
   if (!navigator.onLine) {
-    if (manual) toast("Đang mất mạng — dữ liệu vẫn lưu trên máy", "warn");
+    if (manual) toast(t("offlineKept"), "warn");
     return;
   }
   syncing = true;
@@ -1086,9 +1136,9 @@ async function syncNow(manual) {
       if (r.updated === s.updated) r.synced = true; // else edited meanwhile
       await db.putRecord(r);
     }
-    if (manual) toast(`Đã gửi ${sent.length} bản ghi`, "ok");
+    if (manual) toast(t("sentN", { n: sent.length }), "ok");
   } catch (e) {
-    if (manual) toast("Gửi lỗi: " + e.message, "bad", 4000);
+    if (manual) toast(t("sendErr", { e: e.message }), "bad", 4000);
   } finally {
     syncing = false;
     inFlight.clear();
@@ -1110,7 +1160,9 @@ let wasRunning = false;
 
 // ----------------------------------------------------------------- boot
 async function boot() {
-  $("ver").textContent = `Quét thẻ heo v${VERSION}`;
+  setLang((await db.getMeta("lang")) || "vi");
+  applyStatic();
+  $("ver").textContent = t("version", { v: VERSION });
   settings = { ...DEFAULT_SETTINGS, ...((await db.getMeta("settings")) || {}) };
   if (!settings.syncUrl) settings.syncUrl = DEFAULT_SETTINGS.syncUrl;
   deviceId = (await db.getMeta("deviceId")) || uuid();
@@ -1145,6 +1197,7 @@ async function boot() {
     else { wasRunning = true; startCamera(); }
   };
   $("btnTorch").onclick = toggleTorch;
+  $("btnLang").onclick = switchLang;
   $("btnPos").onclick = openPosModal;
   $("btnDir").onclick = toggleDir;
   $("btnSkip").onclick = () => { unlockAudio(); skipCell(); };
