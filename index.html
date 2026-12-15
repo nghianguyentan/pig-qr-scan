@@ -40,6 +40,7 @@
 
   <div class="posbar">
     <button class="pos" id="btnPos">
+      <span class="posLine" id="posLine">C2</span>
       <span class="posHouse" id="posHouse">P1</span>
       <span class="posRowCell" id="posRowCell">A1</span>
       <span class="posHint">chạm để sửa</span>
@@ -65,6 +66,10 @@
       <span id="lastPos"></span>
     </div>
     <div class="notes" id="quickNotes"></div>
+    <div class="piglets" id="pigletBox" hidden>
+      <div id="pigletHead"></div>
+      <div class="pgrid" id="pigletGrid"></div>
+    </div>
   </div>
 
   <ol class="recent" id="recentList"></ol>
@@ -73,9 +78,12 @@
 <!-- ============ TAB: DANH SÁCH ============ -->
 <main id="tab-list" class="tab">
   <div class="listtools">
-    <input id="search" type="search" placeholder="Tìm số tai / ô (vd A12)">
-    <select id="filterRow"><option value="">Tất cả dãy</option></select>
+    <select id="filterLine"></select>
+    <select id="filterHouse"></select>
+    <select id="filterRow"></select>
   </div>
+  <input id="search" type="search" placeholder="Tìm số tai / ô (vd A12)">
+  <div class="rowsum" id="rowSum" hidden></div>
   <div class="listsum" id="listSum"></div>
   <ul class="rlist" id="rList"></ul>
 </main>
@@ -134,19 +142,20 @@
 <div class="modal" id="posModal" hidden>
   <div class="sheet">
     <h3>Vị trí ô bắt đầu quét</h3>
-    <div class="seg" id="houseSeg"></div>
+    <div class="seg" id="lineSeg"></div>
+    <div class="houses" id="houseSeg"></div>
     <div class="rowgrid" id="rowGrid"></div>
     <div class="cellset">
       <button class="step" data-d="-10">−10</button>
       <button class="step" data-d="-1">−1</button>
-      <div class="cellnum" id="cellNum">1</div>
+      <div class="cellnum"><span id="cellNum">1</span><small id="cellMaxHint"></small></div>
       <button class="step" data-d="1">+1</button>
       <button class="step" data-d="10">+10</button>
     </div>
     <div class="keypad" id="posKeypad"></div>
     <div class="seg" id="dirSeg">
-      <button data-dir="1">⬇ Xuống (1→108)</button>
-      <button data-dir="-1">⬆ Lên (108→1)</button>
+      <button data-dir="1">⬇ Xuống</button>
+      <button data-dir="-1">⬆ Lên</button>
     </div>
     <div class="modalbtns">
       <button id="posCancel">Huỷ</button>
@@ -176,10 +185,13 @@
     <h3>Sửa bản ghi</h3>
     <label>Số tai <input id="editTag"></label>
     <div class="editpos">
+      <label>Chuyền <select id="editLine"></select></label>
       <label>Nhà <select id="editHouse"></select></label>
       <label>Dãy <select id="editRow"></select></label>
-      <label>Ô <input id="editCell" type="number" min="1" max="108" inputmode="numeric"></label>
+      <label>Ô <input id="editCell" type="number" min="1" inputmode="numeric"></label>
     </div>
+    <label id="editPigletsBox">Số heo con
+      <input id="editPiglets" type="number" min="0" inputmode="numeric"></label>
     <div class="notes" id="editNotes"></div>
     <label>Ghi chú thêm <input id="editFree"></label>
     <div class="modalbtns">

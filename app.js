@@ -1,11 +1,12 @@
 import {
-  HOUSES, ROWS, CELL_MIN, CELL_MAX,
+  HOUSES, LINES, CELL_MIN, houseRows, cellMax, isFarrowing,
+  posOrder, rowSummary,
   parseQR, normalizeTag, posLabel, stepPos, nextRow, prevRow,
   classifyScan, occupant, toggleNote, toCSV,
 } from "./core.js";
 import * as db from "./db.js";
 
-const VERSION = "1.0.2";
+const VERSION = "1.1.0";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
@@ -32,6 +33,7 @@ let session = null;
 let records = [];          // every record of every session
 let pos = { house: "P1", row: "A", cell: 1, end: false };
 let dir = 1;               // +1 down, -1 up
+let line = LINES[0];       // Chuyền 2 / Chuyền 3
 let lastTag = null;        // tag just recorded (card may still be in view)
 let lastRecordId = null;
 let history = [];          // undo stack: {type:'scan'|'skip', id?, posBefore}
@@ -119,7 +121,7 @@ function feedback(kind) {
 
 // ------------------------------------------------------------- persist
 async function savePos() {
-  await db.setMeta("pos", { pos, dir, sessionId: session.id });
+  await db.setMeta("pos", { pos, dir, line, sessionId: session.id });
 }
 
 async function saveSessions() {
@@ -129,11 +131,12 @@ async function saveSessions() {
 
 // ------------------------------------------------------------ recording
 async function addRecord(tag, method, notes = []) {
-  const occ = occupant(sessRecs(), pos);
+  const occ = occupant(sessRecs(), { ...pos, line });
   const rec = {
     id: uuid(),
     sessionId: session.id,
     sessionName: session.name,
+    line,
     tag,
     house: pos.house,
     row: pos.row,
@@ -141,6 +144,7 @@ async function addRecord(tag, method, notes = []) {
     method,
     notes,
     memo: "",
+    piglets: null,
     time: localISO(),
     scanner: settings.scanner,
     device: deviceId,
@@ -372,6 +376,7 @@ function render() {
   $("countNum").textContent = recs.length;
   $("sessionName").textContent = session.name;
   $("posHouse").textContent = pos.house;
+  $("posLine").textContent = line.replace("Chuyền ", "C");
   $("posRowCell").textContent = `${pos.row}${pos.cell}`;
   $("btnPos").classList.toggle("end", !!pos.end);
   $("btnDir").textContent = dir > 0 ? "⬇" : "⬆";
@@ -404,13 +409,25 @@ function renderEndBar() {
     await savePos();
     render();
   };
-  const nr = nextRow(pos.row), pr = prevRow(pos.row);
+  const nr = nextRow(pos.house, pos.row);
+  const max = cellMax(pos.house);
   if (nr) {
-    add(`Dãy ${nr} từ ô 1 ⬇`, () => go(pos.house, nr, CELL_MIN, 1));
-    add(`Dãy ${nr} từ ô 108 ⬆`, () => go(pos.house, nr, CELL_MAX, -1));
-  }
-  if (pr) {
-    add(`Dãy ${pr} từ ô 1 ⬇`, () => go(pos.house, pr, CELL_MIN, 1));
+    // zig-zag walk first (A up to 110, then B back down from 110),
+    // the order the farm's own stocktake sheet lists crates in
+    const first = dir > 0
+      ? [`Dãy ${nr} từ ô ${max} ⬆`, () => go(pos.house, nr, max, -1)]
+      : [`Dãy ${nr} từ ô 1 ⬇`, () => go(pos.house, nr, CELL_MIN, 1)];
+    const second = dir > 0
+      ? [`Dãy ${nr} từ ô 1 ⬇`, () => go(pos.house, nr, CELL_MIN, 1)]
+      : [`Dãy ${nr} từ ô ${max} ⬆`, () => go(pos.house, nr, max, -1)];
+    add(...first);
+    add(...second);
+  } else {
+    const hi = HOUSES.indexOf(pos.house);
+    const nh = HOUSES[hi + 1];
+    if (nh) {
+      add(`Nhà ${nh} dãy A từ ô 1 ⬇`, () => go(nh, "A", CELL_MIN, 1));
+    }
   }
   add("Chọn vị trí khác…", openPosModal);
 }
@@ -455,11 +472,37 @@ function renderLast() {
     renderLast();
   };
   box.appendChild(more);
+  renderPiglets(r);
   if (r && r.memo) {
     const m = document.createElement("div");
     m.className = "memo";
     m.textContent = "📝 " + r.memo;
     box.appendChild(m);
+  }
+}
+
+// Farrowing houses: piglet count for the sow just scanned, one tap.
+// Scanning never waits for it; it can be set or changed any time.
+function renderPiglets(r) {
+  const box = $("pigletBox");
+  if (!r || !isFarrowing(r.house)) { box.hidden = true; return; }
+  box.hidden = false;
+  $("pigletHead").textContent = r.piglets == null
+    ? `Số heo con của ${r.tag}:` : `Số heo con: ${r.piglets} con`;
+  const grid = $("pigletGrid");
+  grid.innerHTML = "";
+  for (let n = 0; n <= 20; n++) {
+    const b = document.createElement("button");
+    b.textContent = n;
+    b.className = r.piglets === n ? "on" : "";
+    b.onclick = async () => {
+      r.piglets = r.piglets === n ? null : n;
+      await updateRecord(r);
+      feedback("info");
+      renderLast();
+      renderRecent();
+    };
+    grid.appendChild(b);
   }
 }
 
@@ -478,6 +521,7 @@ function renderRecent() {
       li.innerHTML = `<span class="t"></span><span class="p"></span>`;
       li.querySelector(".t").textContent =
         r.tag + (r.method === "manual" ? " ⌨" : "") +
+        (r.piglets != null ? ` · ${r.piglets} con` : "") +
         ((r.notes || []).length || r.memo ? " 📝" : "");
       li.querySelector(".p").textContent = posLabel(r);
       li.onclick = () => openEdit(r);
@@ -490,25 +534,39 @@ function renderRecent() {
 let draft = null, cellTyping = false;
 
 function openPosModal() {
-  draft = { house: pos.house, row: pos.row, cell: pos.cell, dir };
+  draft = { house: pos.house, row: pos.row, cell: pos.cell, dir, line };
   cellTyping = false;
   renderPosModal();
   $("posModal").hidden = false;
 }
 
 function renderPosModal() {
+  const ls = $("lineSeg");
+  ls.innerHTML = "";
+  for (const l of LINES) {
+    const b = document.createElement("button");
+    b.textContent = l;
+    b.className = draft.line === l ? "on" : "";
+    b.onclick = () => { draft.line = l; renderPosModal(); };
+    ls.appendChild(b);
+  }
   const hs = $("houseSeg");
   hs.innerHTML = "";
   for (const h of HOUSES) {
     const b = document.createElement("button");
-    b.textContent = `Nhà ${h}`;
+    b.textContent = h;
     b.className = draft.house === h ? "on" : "";
-    b.onclick = () => { draft.house = h; renderPosModal(); };
+    b.onclick = () => {
+      draft.house = h;
+      if (!houseRows(h).includes(draft.row)) draft.row = "A";
+      draft.cell = clampCell(draft.cell);
+      renderPosModal();
+    };
     hs.appendChild(b);
   }
   const rg = $("rowGrid");
   rg.innerHTML = "";
-  for (const r of ROWS) {
+  for (const r of houseRows(draft.house)) {
     const b = document.createElement("button");
     b.textContent = r;
     b.className = draft.row === r ? "on" : "";
@@ -516,13 +574,17 @@ function renderPosModal() {
     rg.appendChild(b);
   }
   $("cellNum").textContent = draft.cell;
+  $("cellMaxHint").textContent = `ô 1–${cellMax(draft.house)}`;
+  const mx = cellMax(draft.house);
+  $("dirSeg").children[0].textContent = `⬇ Xuống (1→${mx})`;
+  $("dirSeg").children[1].textContent = `⬆ Lên (${mx}→1)`;
   for (const b of $("dirSeg").children) {
     b.className = Number(b.dataset.dir) === draft.dir ? "on" : "";
   }
 }
 
 function clampCell(n) {
-  return Math.max(CELL_MIN, Math.min(CELL_MAX, n));
+  return Math.max(CELL_MIN, Math.min(cellMax(draft.house), n));
 }
 
 function buildPosKeypad() {
@@ -542,7 +604,7 @@ function buildPosKeypad() {
       } else {
         const s = (cellTyping ? String(draft.cell) : "") + k;
         let n = Number(s);
-        if (n > CELL_MAX) n = Number(k);
+        if (n > cellMax(draft.house)) n = Number(k);
         draft.cell = clampCell(n || CELL_MIN);
         cellTyping = true;
       }
@@ -564,10 +626,12 @@ function buildPosKeypad() {
   $("posOk").onclick = async () => {
     pos = { house: draft.house, row: draft.row, cell: draft.cell, end: false };
     dir = draft.dir;
+    line = draft.line;
     lastTag = null;
     await savePos();
     $("posModal").hidden = true;
-    toast(`Bắt đầu từ ${posLabel(pos)} ${dir > 0 ? "⬇" : "⬆"}`, "info");
+    toast(`${line} · bắt đầu từ ${posLabel(pos)} ${dir > 0 ? "⬇" : "⬆"}`,
+      "info");
     render();
   };
 }
@@ -659,43 +723,101 @@ function buildManKeypad() {
 }
 
 // ------------------------------------------------------------- list tab
+function listFilter() {
+  return {
+    line: $("filterLine").value,
+    house: $("filterHouse").value,
+    row: $("filterRow").value,
+  };
+}
+
+function renderRowSummary(recs, f) {
+  const box = $("rowSum");
+  box.innerHTML = "";
+  if (!f.house) { box.hidden = true; return; }
+  box.hidden = false;
+  const lineTxt = f.line || "mọi chuyền";
+  if (!f.row) {
+    // whole house: one tappable count per row
+    const head = document.createElement("div");
+    head.className = "rsHead";
+    head.textContent = `Nhà ${f.house} (${lineTxt}) — chạm dãy để xem:`;
+    box.appendChild(head);
+    const grid = document.createElement("div");
+    grid.className = "rsGrid";
+    let total = 0;
+    for (const r of houseRows(f.house)) {
+      const s = rowSummary(recs, f.house, r);
+      total += s.pigs;
+      const b = document.createElement("button");
+      b.innerHTML = `<b>${r}</b><span>${s.pigs}</span>`;
+      if (s.conflicts) b.className = "warn";
+      b.onclick = () => { $("filterRow").value = r; renderList(); };
+      grid.appendChild(b);
+    }
+    box.appendChild(grid);
+    const t = document.createElement("div");
+    t.className = "rsFoot";
+    t.textContent = `Tổng nhà ${f.house}: ${total} con`;
+    box.appendChild(t);
+    return;
+  }
+  const s = rowSummary(recs, f.house, f.row);
+  box.innerHTML =
+    `<div class="rsHead"></div><div class="rsBig"></div>` +
+    `<div class="rsFoot"></div>`;
+  box.querySelector(".rsHead").textContent =
+    `Nhà ${f.house} · Dãy ${f.row} (${lineTxt})`;
+  box.querySelector(".rsBig").textContent = `${s.pigs} con`;
+  const parts = [
+    `${s.cellsUsed}/${s.cellsTotal} ô có heo`,
+    `${s.cellsTotal - s.cellsUsed} ô chưa quét/trống`,
+  ];
+  if (s.manual) parts.push(`${s.manual} nhập tay`);
+  if (s.conflicts) parts.push(`⚠ ${s.conflicts} con trùng ô`);
+  if (isFarrowing(f.house)) {
+    parts.push(`heo con: ${s.piglets} (đã đếm ${s.pigletsCounted}/${s.pigs} nái)`);
+  }
+  box.querySelector(".rsFoot").textContent = parts.join(" · ");
+}
+
 function renderList() {
   const q = normalizeTag($("search").value);
-  const fr = $("filterRow").value;
-  const recs = sessRecs();
+  const f = listFilter();
+  const recs = sessRecs().filter((r) => !f.line || r.line === f.line);
+  const key = (r) => `${r.line || ""}|${posLabel(r)}`;
   const cellCount = {};
-  for (const r of recs) {
-    const k = posLabel(r);
-    cellCount[k] = (cellCount[k] || 0) + 1;
-  }
-  const order = (r) =>
-    HOUSES.indexOf(r.house) * 100000 + ROWS.indexOf(r.row) * 1000 + r.cell;
+  for (const r of recs) cellCount[key(r)] = (cellCount[key(r)] || 0) + 1;
+  renderRowSummary(recs, f);
   const shown = recs
-    .filter((r) => !fr || `${r.house}-${r.row}` === fr)
+    .filter((r) => !f.house || r.house === f.house)
+    .filter((r) => !f.row || r.row === f.row)
     .filter((r) => !q || r.tag.includes(q) ||
       `${r.row}${r.cell}` === q || posLabel(r).replace("-", "") === q)
-    .sort((a, b) => order(a) - order(b));
+    .sort((a, b) => posOrder(a) - posOrder(b));
   const manual = recs.filter((r) => r.method === "manual").length;
   const noted = recs.filter((r) => (r.notes || []).length || r.memo).length;
   const conflicts = Object.values(cellCount).filter((n) => n > 1).length;
   $("listSum").textContent =
-    `${recs.length} con · ${manual} nhập tay · ${noted} có ghi chú` +
+    `Cả đợt: ${recs.length} con · ${manual} nhập tay · ${noted} có ghi chú` +
     (conflicts ? ` · ⚠ ${conflicts} ô bị trùng vị trí` : "") +
-    (shown.length !== recs.length ? ` · đang lọc ${shown.length}` : "");
+    (shown.length !== recs.length ? ` · đang hiện ${shown.length}` : "");
   const ul = $("rList");
   ul.innerHTML = "";
   for (const r of shown.slice(0, 600)) {
     const li = document.createElement("li");
-    if (cellCount[posLabel(r)] > 1) li.className = "conflict";
+    if (cellCount[key(r)] > 1) li.className = "conflict";
     li.innerHTML =
       '<span class="p"></span><span class="t"></span><span class="s"></span>' +
       '<span class="m"></span><span class="n"></span>';
     li.querySelector(".p").textContent = `${r.row}${r.cell}`;
-    li.querySelector(".t").textContent = r.tag;
+    li.querySelector(".t").textContent =
+      r.tag + (r.piglets != null ? ` · ${r.piglets} con` : "");
     li.querySelector(".s").textContent = r.synced ? "✓ đã gửi" : "• chưa gửi";
     li.querySelector(".m").textContent =
-      `${r.house} · ${r.time.slice(11, 16)} ${r.time.slice(8, 10)}/` +
-      `${r.time.slice(5, 7)}` + (r.method === "manual" ? " · nhập tay" : "");
+      `${r.line || "?"} · ${r.house} · ${r.time.slice(11, 16)} ` +
+      `${r.time.slice(8, 10)}/${r.time.slice(5, 7)}` +
+      (r.method === "manual" ? " · nhập tay" : "");
     const notes = [...(r.notes || []), r.memo].filter(Boolean).join(" · ");
     li.querySelector(".n").textContent = notes ? "📝 " + notes : "";
     li.onclick = () => openEdit(r);
@@ -703,15 +825,28 @@ function renderList() {
   }
 }
 
+function fillRowSelect(sel, house, allLabel) {
+  sel.innerHTML = "";
+  if (allLabel) sel.add(new Option(allLabel, ""));
+  for (const r of houseRows(house || "P1")) sel.add(new Option(`Dãy ${r}`, r));
+}
+
 function buildRowFilter() {
-  const sel = $("filterRow");
-  for (const h of HOUSES) for (const r of ROWS) {
-    const o = document.createElement("option");
-    o.value = `${h}-${r}`;
-    o.textContent = `${h} dãy ${r}`;
-    sel.appendChild(o);
-  }
-  sel.onchange = renderList;
+  const fl = $("filterLine");
+  fl.add(new Option("Mọi chuyền", ""));
+  for (const l of LINES) fl.add(new Option(l, l));
+  const fh = $("filterHouse");
+  fh.add(new Option("Mọi nhà", ""));
+  for (const h of HOUSES) fh.add(new Option(`Nhà ${h}`, h));
+  fillRowSelect($("filterRow"), "", "Mọi dãy");
+  $("filterRow").disabled = true;
+  fl.onchange = renderList;
+  fh.onchange = () => {
+    fillRowSelect($("filterRow"), fh.value, "Mọi dãy");
+    $("filterRow").disabled = !fh.value;
+    renderList();
+  };
+  $("filterRow").onchange = renderList;
   $("search").oninput = renderList;
 }
 
@@ -722,9 +857,13 @@ function openEdit(r) {
   editing = r;
   editNotes = (r.notes || []).slice();
   $("editTag").value = r.tag;
+  $("editLine").value = r.line || LINES[0];
   $("editHouse").value = r.house;
+  fillRowSelect($("editRow"), r.house);
   $("editRow").value = r.row;
   $("editCell").value = r.cell;
+  $("editPiglets").value = r.piglets == null ? "" : r.piglets;
+  $("editPigletsBox").hidden = !isFarrowing(r.house);
   $("editFree").value = r.memo || "";
   renderEditNotes();
   $("editModal").hidden = false;
@@ -743,8 +882,15 @@ function renderEditNotes() {
 }
 
 function buildEdit() {
+  for (const l of LINES) $("editLine").add(new Option(l, l));
   for (const h of HOUSES) $("editHouse").add(new Option(h, h));
-  for (const r of ROWS) $("editRow").add(new Option(r, r));
+  $("editHouse").onchange = () => {
+    const h = $("editHouse").value;
+    const keep = $("editRow").value;
+    fillRowSelect($("editRow"), h);
+    if (houseRows(h).includes(keep)) $("editRow").value = keep;
+    $("editPigletsBox").hidden = !isFarrowing(h);
+  };
   $("editCancel").onclick = () => ($("editModal").hidden = true);
   $("editDelete").onclick = async () => {
     if (!confirm(`Xoá ${editing.tag} ở ${posLabel(editing)}?`)) return;
@@ -756,19 +902,29 @@ function buildEdit() {
   };
   $("editOk").onclick = async () => {
     const tag = normalizeTag($("editTag").value);
+    const house = $("editHouse").value;
     const cell = Number($("editCell").value);
+    const max = cellMax(house);
     if (!tag) { alert("Số tai trống"); return; }
-    if (!Number.isInteger(cell) || cell < CELL_MIN || cell > CELL_MAX) {
-      alert("Ô phải từ 1 đến 108");
+    if (!Number.isInteger(cell) || cell < CELL_MIN || cell > max) {
+      alert(`Nhà ${house}: ô phải từ 1 đến ${max}`);
+      return;
+    }
+    const pv = $("editPiglets").value.trim();
+    const piglets = isFarrowing(house) && pv !== "" ? Number(pv) : null;
+    if (piglets != null && !(Number.isInteger(piglets) && piglets >= 0)) {
+      alert("Số heo con không hợp lệ");
       return;
     }
     const dup = sessRecs().find((x) => x.id !== editing.id && x.tag === tag);
     if (dup && !confirm(`${tag} đã có ở ${posLabel(dup)}. Vẫn lưu?`)) return;
     Object.assign(editing, {
       tag,
-      house: $("editHouse").value,
+      line: $("editLine").value,
+      house,
       row: $("editRow").value,
       cell,
+      piglets,
       notes: editNotes.slice(),
       memo: $("editFree").value.trim(),
     });
@@ -970,7 +1126,11 @@ async function boot() {
   records = (await db.allRecords()) || [];
   records.sort((a, b) => (a.time < b.time ? -1 : 1));
   const saved = await db.getMeta("pos");
-  if (saved && saved.pos) { pos = saved.pos; dir = saved.dir || 1; }
+  if (saved && saved.pos) {
+    pos = saved.pos;
+    dir = saved.dir || 1;
+    if (LINES.includes(saved.line)) line = saved.line;
+  }
   resetRun();
 
   buildPosKeypad();

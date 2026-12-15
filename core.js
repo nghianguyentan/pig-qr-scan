@@ -1,10 +1,29 @@
 // Pure logic, no DOM: QR parsing, barn positions, duplicate rules.
 // Imported by app.js in the browser and by test/core.test.mjs in node.
 
-export const HOUSES = ["P1", "P2"];
-export const ROWS = "ABCDEFGHIJKL".split("");
+export const LINES = ["Chuyền 2", "Chuyền 3"];
+
+// Barn layout, taken from the farm's own stocktake workbook:
+// gestation houses P1/P2 = rows A-L x crates 1-110,
+// farrowing houses C1-C10 = rows A-D x crates 1-15.
+const GESTATION = { rows: "ABCDEFGHIJKL".split(""), max: 110 };
+const FARROWING = { rows: "ABCD".split(""), max: 15 };
+export const HOUSES = [
+  "P1", "P2",
+  "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10",
+];
 export const CELL_MIN = 1;
-export const CELL_MAX = 108;
+
+export function isFarrowing(house) {
+  return /^C\d+$/.test(house || "");
+}
+
+function layout(house) {
+  return isFarrowing(house) ? FARROWING : GESTATION;
+}
+
+export const houseRows = (house) => layout(house).rows;
+export const cellMax = (house) => layout(house).max;
 
 // A QR card reads like: "HWDP12345","xxx","xxx",...
 // Only the part before the first comma is the ear tag.
@@ -25,10 +44,10 @@ export function isValidPos(pos) {
   return (
     !!pos &&
     HOUSES.includes(pos.house) &&
-    ROWS.includes(pos.row) &&
+    houseRows(pos.house).includes(pos.row) &&
     Number.isInteger(pos.cell) &&
     pos.cell >= CELL_MIN &&
-    pos.cell <= CELL_MAX
+    pos.cell <= cellMax(pos.house)
   );
 }
 
@@ -37,25 +56,51 @@ export function posLabel(pos) {
   return `${pos.house}-${pos.row}${pos.cell}`;
 }
 
-// dir: +1 = down (A1 -> A2), -1 = up (A108 -> A107).
+// dir: +1 = down (A1 -> A2), -1 = up (A110 -> A109).
 // Moving past either end of a row does not wrap: the position is
 // flagged end=true so the scanner refuses until a new row is chosen.
 export function stepPos(pos, dir) {
   const cell = pos.cell + (dir < 0 ? -1 : 1);
-  if (cell < CELL_MIN || cell > CELL_MAX) {
+  if (cell < CELL_MIN || cell > cellMax(pos.house)) {
     return { ...pos, end: true };
   }
   return { house: pos.house, row: pos.row, cell, end: false };
 }
 
-export function nextRow(row) {
-  const i = ROWS.indexOf(row);
-  return i >= 0 && i < ROWS.length - 1 ? ROWS[i + 1] : null;
+export function nextRow(house, row) {
+  const rows = houseRows(house);
+  const i = rows.indexOf(row);
+  return i >= 0 && i < rows.length - 1 ? rows[i + 1] : null;
 }
 
-export function prevRow(row) {
-  const i = ROWS.indexOf(row);
-  return i > 0 ? ROWS[i - 1] : null;
+export function prevRow(house, row) {
+  const rows = houseRows(house);
+  const i = rows.indexOf(row);
+  return i > 0 ? rows[i - 1] : null;
+}
+
+// Sort key that follows the barn layout: house, row, crate.
+export function posOrder(r) {
+  return HOUSES.indexOf(r.house) * 100000 +
+    houseRows(r.house).indexOf(r.row) * 1000 + r.cell;
+}
+
+// Counts for one house row, used by the list filter so the scanned
+// count can be checked against the pigs actually standing there.
+export function rowSummary(records, house, row) {
+  const recs = records.filter(
+    (r) => !r.deleted && r.house === house && r.row === row,
+  );
+  const cells = new Set(recs.map((r) => r.cell));
+  return {
+    pigs: recs.length,
+    cellsUsed: cells.size,
+    cellsTotal: cellMax(house),
+    conflicts: recs.length - cells.size,
+    manual: recs.filter((r) => r.method === "manual").length,
+    piglets: recs.reduce((s, r) => s + (Number(r.piglets) || 0), 0),
+    pigletsCounted: recs.filter((r) => r.piglets != null).length,
+  };
 }
 
 // What to do with a freshly decoded tag.
@@ -77,6 +122,7 @@ export function occupant(records, pos) {
   return records.find(
     (r) =>
       !r.deleted &&
+      (r.line || "") === (pos.line || "") &&
       r.house === pos.house &&
       r.row === pos.row &&
       r.cell === pos.cell,
@@ -97,10 +143,12 @@ function csvCell(v) {
 }
 
 export const CSV_HEADER = [
+  "chuyen",
   "so_tai",
   "nha",
   "day",
   "o",
+  "so_heo_con",
   "vi_tri",
   "cach_nhap",
   "ghi_chu",
@@ -115,10 +163,12 @@ export function toCSV(records) {
     .filter((r) => !r.deleted)
     .map((r) =>
       [
+        r.line || "",
         r.tag,
         r.house,
         r.row,
         r.cell,
+        r.piglets == null ? "" : r.piglets,
         posLabel(r),
         r.method === "manual" ? "nhap_tay" : "qr",
         [...(r.notes || []), r.memo].filter(Boolean).join("; "),

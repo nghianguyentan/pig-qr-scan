@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseQR, normalizeTag, stepPos, classifyScan, occupant,
-  toggleNote, toCSV, nextRow, posLabel,
+  toggleNote, toCSV, nextRow, posLabel, cellMax, houseRows,
+  isFarrowing, rowSummary, posOrder, isValidPos,
 } from "../core.js";
 
 test("parseQR keeps only the part before the first comma", () => {
@@ -15,18 +16,50 @@ test("parseQR keeps only the part before the first comma", () => {
   assert.equal(parseQR(null), "");
 });
 
-test("down from A1 goes to A2, up from A108 goes to A107", () => {
+test("down from A1 goes to A2, up from A110 goes to A109", () => {
   assert.deepEqual(stepPos({ house: "P1", row: "A", cell: 1 }, 1),
     { house: "P1", row: "A", cell: 2, end: false });
-  assert.deepEqual(stepPos({ house: "P1", row: "A", cell: 108 }, -1),
-    { house: "P1", row: "A", cell: 107, end: false });
+  assert.deepEqual(stepPos({ house: "P1", row: "A", cell: 110 }, -1),
+    { house: "P1", row: "A", cell: 109, end: false });
 });
 
 test("stepping past either end of the row flags end, no wrap", () => {
-  assert.equal(stepPos({ house: "P2", row: "L", cell: 108 }, 1).end, true);
+  assert.equal(stepPos({ house: "P2", row: "L", cell: 110 }, 1).end, true);
   assert.equal(stepPos({ house: "P2", row: "L", cell: 1 }, -1).end, true);
-  assert.equal(nextRow("L"), null);
-  assert.equal(nextRow("A"), "B");
+  assert.equal(stepPos({ house: "C3", row: "D", cell: 15 }, 1).end, true);
+  assert.equal(stepPos({ house: "C3", row: "D", cell: 14 }, 1).end, false);
+  assert.equal(nextRow("P1", "L"), null);
+  assert.equal(nextRow("P1", "A"), "B");
+  assert.equal(nextRow("C1", "D"), null);
+});
+
+test("layout matches the stocktake workbook", () => {
+  assert.equal(cellMax("P1"), 110);
+  assert.equal(houseRows("P2").join(""), "ABCDEFGHIJKL");
+  assert.equal(cellMax("C10"), 15);
+  assert.equal(houseRows("C10").join(""), "ABCD");
+  assert.ok(isFarrowing("C7") && !isFarrowing("P1"));
+  assert.equal(isValidPos({ house: "C1", row: "E", cell: 1 }), false);
+  assert.equal(isValidPos({ house: "C1", row: "D", cell: 16 }), false);
+  assert.equal(isValidPos({ house: "P1", row: "L", cell: 110 }), true);
+  assert.ok(posOrder({ house: "P2", row: "A", cell: 1 }) >
+    posOrder({ house: "P1", row: "L", cell: 110 }));
+  assert.ok(posOrder({ house: "C1", row: "A", cell: 1 }) >
+    posOrder({ house: "P2", row: "L", cell: 110 }));
+});
+
+test("rowSummary counts pigs, cells, conflicts and piglets", () => {
+  const recs = [
+    { house: "C1", row: "A", cell: 1, piglets: 11 },
+    { house: "C1", row: "A", cell: 2, piglets: 9, method: "manual" },
+    { house: "C1", row: "A", cell: 2, piglets: null },
+    { house: "C1", row: "A", cell: 3, deleted: true, piglets: 5 },
+    { house: "C1", row: "B", cell: 1, piglets: 7 },
+  ];
+  assert.deepEqual(rowSummary(recs, "C1", "A"), {
+    pigs: 3, cellsUsed: 2, cellsTotal: 15, conflicts: 1, manual: 1,
+    piglets: 20, pigletsCounted: 2,
+  });
 });
 
 test("classifyScan: ignore card still in view, refuse duplicates", () => {
@@ -49,9 +82,11 @@ test("classifyScan: ignore card still in view, refuse duplicates", () => {
     .action, "ignore");
 });
 
-test("occupant finds a live record on the same cell", () => {
-  const recs = [{ tag: "A", house: "P1", row: "B", cell: 4 }];
-  assert.ok(occupant(recs, { house: "P1", row: "B", cell: 4 }));
+test("occupant finds a live record on the same cell, same line", () => {
+  const recs = [{ tag: "A", house: "P1", row: "B", cell: 4, line: "Chuyền 2" }];
+  assert.ok(occupant(recs, { house: "P1", row: "B", cell: 4, line: "Chuyền 2" }));
+  assert.equal(occupant(recs,
+    { house: "P1", row: "B", cell: 4, line: "Chuyền 3" }), undefined);
   assert.equal(occupant(recs, { house: "P2", row: "B", cell: 4 }), undefined);
 });
 

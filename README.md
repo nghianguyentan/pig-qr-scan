@@ -8,7 +8,9 @@ tự gửi dữ liệu.
 - Quét QR **liên tục** (không phải bấm cho từng lần). Mã dạng `"số tai","xxx",...`:
   chỉ lấy phần trước dấu phẩy đầu tiên.
 - Mỗi lần quét gắn số tai với ô chuồng hiện tại rồi tự nhảy ô: ⬇ (A1→A2) hoặc
-  ⬆ (A108→A107). Nhà P1/P2, dãy A–L, ô 1–108.
+  ⬆ (A110→A109). Chọn Chuyền 2/3. Nhà mang thai P1/P2: dãy A–L, ô 1–110;
+  nhà đẻ C1–C10: dãy A–D, ô 1–15 (theo file Excel kiểm kê). Nhà đẻ có bảng
+  bấm số heo con cho nái vừa quét (không làm chậm việc quét).
 - Thẻ vẫn còn trong khung hình sau khi quét: bỏ qua im lặng (không báo trùng).
 - Số tai đã quét trước đó trong cùng đợt: **từ chối**, màn hình nháy đỏ, bíp 3 lần,
   rung, báo đã quét ở ô nào.
@@ -20,10 +22,13 @@ tự gửi dữ liệu.
   phím số to.
 - Ghi chú nhanh cho con vừa quét (Rớt 1 bên tai, Rớt 2 bên tai, 2 bên tai khác
   nhau, … sửa được) + ghi chú tự do.
-- Danh sách: tìm số tai/ô, lọc theo dãy, chạm để sửa/xoá, đánh dấu ô bị trùng.
+- Danh sách: lọc chuyền/nhà/dãy → hiện ngay số con của dãy (để so với heo
+  thực tế), hoặc số con từng dãy của cả nhà; chạm để sửa/xoá.
 - Đợt quét: chặn trùng theo từng đợt; đợt cũ vẫn được giữ.
 - Xuất CSV (chia sẻ qua Zalo…), gửi dữ liệu lên một URL (Google Sheet qua
   `sync/apps_script.gs`). Gửi lại nhiều lần không bị nhân đôi (theo `id`).
+- Google Sheet tự dựng các tab P1, P2, Nhà đẻ đúng thứ tự ô của file Excel
+  kiểm kê + tab Tổng hợp (chọn chuyền, từ ngày) — không phải copy dán.
 
 ## Đọc mã
 - Android Chrome: dùng `BarcodeDetector` có sẵn của máy (rất nhanh).

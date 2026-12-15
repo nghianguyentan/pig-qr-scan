@@ -183,3 +183,33 @@ input, select { font: inherit; font-size: 16px; padding: 10px; width: 100%;
 .editpos { display: flex; gap: 6px; }
 .editpos label { flex: 1; }
 .sheet label { display: block; margin: 8px 0; font-size: 14px; color: var(--muted); }
+
+/* v1.1: chuyền, nhà đẻ, heo con, tổng theo dãy */
+.posLine { font-size: 15px; font-weight: 800; background: #dcfce7; color: var(--green-d);
+  padding: 2px 6px; border-radius: 6px; align-self: center; }
+.houses { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+  margin-bottom: 8px; }
+.houses button { padding: 11px 0; background: #fff; border: 2px solid #d1d5db;
+  font-weight: 800; font-size: 16px; }
+.houses button.on { background: var(--green); color: #fff; border-color: var(--green); }
+.cellnum small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.piglets { margin-top: 10px; border-top: 1px dashed #d1d5db; padding-top: 8px;
+  font-weight: 700; }
+.pgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 6px; }
+.pgrid button { padding: 10px 0; background: #fff; border: 1px solid #d1d5db;
+  font-size: 18px; font-weight: 700; }
+.pgrid button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.listtools select { width: 33%; flex: 1; }
+#search { margin-top: 6px; }
+.rowsum { background: #fff; border: 2px solid var(--green); border-radius: 12px;
+  padding: 10px; margin-top: 8px; }
+.rsHead { font-weight: 700; color: var(--green-d); }
+.rsBig { font-size: 42px; font-weight: 900; line-height: 1.1; }
+.rsFoot { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.rsGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
+.rsGrid button { background: #f3f4f6; border: 1px solid #d1d5db; padding: 6px 0;
+  display: flex; flex-direction: column; align-items: center; }
+.rsGrid button b { font-size: 16px; }
+.rsGrid button span { font-size: 20px; font-weight: 800; color: var(--green-d); }
+.rsGrid button.warn { border-color: var(--amber); background: #fef3c7; }
+.editpos label { min-width: 0; }
