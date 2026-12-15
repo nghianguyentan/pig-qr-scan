@@ -16,7 +16,7 @@ tự gửi dữ liệu.
   rung, báo đã quét ở ô nào.
 - Ô đã có con khác: vẫn ghi nhưng cảnh báo vàng (có thể vị trí đang bị lệch).
 - ⏭ Ô trống: nhảy qua 1 ô. ↶ Hoàn tác: xoá lần quét/bỏ qua gần nhất, lùi ô.
-- Hết dãy: chặn quét, gợi ý sang dãy kế (từ ô 1 ⬇ hoặc từ ô 108 ⬆).
+- Hết dãy: chặn quét, gợi ý sang dãy kế (đi zíc-zắc: hết A ở ô cuối thì sang B đi ngược lại).
 - Sửa vị trí bắt đầu: chạm vào ô vị trí → chọn nhà, dãy, gõ số ô, chiều quét.
 - Nhập tay: đầu số tai (HWDP, HWPR, LXGP1, sửa được trong Cài đặt) + bàn
   phím số to.
