@@ -5,7 +5,7 @@ import {
 } from "./core.js";
 import * as db from "./db.js";
 
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
@@ -20,7 +20,8 @@ const DEFAULT_SETTINGS = {
   ],
   sound: true,
   vibrate: true,
-  syncUrl: "",
+  syncUrl:
+    "https://script.google.com/macros/s/AKfycby8eFJ8giCECThYCZCkjxWj503IoaPgTBwGH26ioIrAETBAWdOArYDQHuZBRO2RFZWj/exec",
 };
 
 // ---------------------------------------------------------------- state
@@ -952,6 +953,7 @@ let wasRunning = false;
 async function boot() {
   $("ver").textContent = `Quét thẻ heo v${VERSION}`;
   settings = { ...DEFAULT_SETTINGS, ...((await db.getMeta("settings")) || {}) };
+  if (!settings.syncUrl) settings.syncUrl = DEFAULT_SETTINGS.syncUrl;
   deviceId = (await db.getMeta("deviceId")) || uuid();
   await db.setMeta("deviceId", deviceId);
   sessions = (await db.getMeta("sessions")) || [];
