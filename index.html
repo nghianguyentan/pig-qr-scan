@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quét thẻ heo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Quét thẻ heo</title>
+</head>
+<body>
+
+<header class="top">
+  <div class="session" id="sessionName">—</div>
+  <div class="count"><span id="countNum">0</span><small>con</small></div>
+  <div class="net" id="netStatus">●</div>
+</header>
+
+<!-- ============ TAB: QUÉT ============ -->
+<main id="tab-scan" class="tab active">
+  <div class="cam" id="camBox">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="aim"></div>
+    <div class="flash" id="flash"></div>
+    <div class="camoff" id="camOff">
+      <button class="big" id="btnCamStart">▶ Bật camera quét</button>
+    </div>
+    <div class="camtools">
+      <button id="btnTorch" class="pill" hidden>🔦</button>
+      <button id="btnCamPause" class="pill">⏸</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="posbar">
+    <button class="pos" id="btnPos">
+      <span class="posHouse" id="posHouse">P1</span>
+      <span class="posRowCell" id="posRowCell">A1</span>
+      <span class="posHint">chạm để sửa</span>
+    </button>
+    <button class="dir" id="btnDir" title="Chiều quét">⬇</button>
+  </div>
+
+  <div class="endbar" id="endBar" hidden>
+    <div id="endText">Hết dãy</div>
+    <div class="endbtns" id="endBtns"></div>
+  </div>
+
+  <div class="actions">
+    <button class="act skip" id="btnSkip">⏭ Ô trống</button>
+    <button class="act manual" id="btnManual">⌨ Nhập tay</button>
+    <button class="act undo" id="btnUndo">↶ Hoàn tác</button>
+  </div>
+
+  <div class="last" id="lastBox">
+    <div class="lastHead">
+      <span>Con vừa quét:</span>
+      <b id="lastTag">—</b>
+      <span id="lastPos"></span>
+    </div>
+    <div class="notes" id="quickNotes"></div>
+  </div>
+
+  <ol class="recent" id="recentList"></ol>
+</main>
+
+<!-- ============ TAB: DANH SÁCH ============ -->
+<main id="tab-list" class="tab">
+  <div class="listtools">
+    <input id="search" type="search" placeholder="Tìm số tai / ô (vd A12)">
+    <select id="filterRow"><option value="">Tất cả dãy</option></select>
+  </div>
+  <div class="listsum" id="listSum"></div>
+  <ul class="rlist" id="rList"></ul>
+</main>
+
+<!-- ============ TAB: ĐỒNG BỘ / CÀI ĐẶT ============ -->
+<main id="tab-set" class="tab">
+  <section class="card">
+    <h3>Đợt quét</h3>
+    <div id="sessionInfo"></div>
+    <label>Tên đợt quét mới
+      <input id="newSessionName" placeholder="vd Kiểm nái P1 15/12">
+    </label>
+    <button class="wide" id="btnNewSession">＋ Bắt đầu đợt quét mới</button>
+    <p class="hint">Số tai chỉ bị chặn trùng trong cùng một đợt quét.</p>
+    <label>Chuyển sang đợt cũ
+      <select id="sessionSelect"></select>
+    </label>
+  </section>
+
+  <section class="card">
+    <h3>Đồng bộ &amp; xuất dữ liệu</h3>
+    <div id="syncInfo"></div>
+    <button class="wide primary" id="btnSync">⟳ Gửi dữ liệu ngay</button>
+    <button class="wide" id="btnExport">⤓ Xuất file CSV / chia sẻ</button>
+    <label>Địa chỉ nhận dữ liệu (URL)
+      <input id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec">
+    </label>
+    <p class="hint">Không có mạng: dữ liệu vẫn lưu trên máy. Có mạng lại sẽ tự gửi.</p>
+  </section>
+
+  <section class="card">
+    <h3>Cài đặt</h3>
+    <label>Tên người quét
+      <input id="scannerName" placeholder="vd Anh Tuấn">
+    </label>
+    <label>Đầu số tai (cách nhau dấu phẩy)
+      <input id="prefixes">
+    </label>
+    <label>Ghi chú nhanh (cách nhau dấu phẩy)
+      <input id="noteList">
+    </label>
+    <label class="row"><input type="checkbox" id="optSound"> Âm thanh</label>
+    <label class="row"><input type="checkbox" id="optVibrate"> Rung (Android)</label>
+    <button class="wide" id="btnSaveSettings">Lưu cài đặt</button>
+  </section>
+  <p class="ver" id="ver"></p>
+</main>
+
+<nav class="tabs">
+  <button data-tab="scan" class="active">📷 Quét</button>
+  <button data-tab="list">📋 Danh sách</button>
+  <button data-tab="set">⚙ Đồng bộ</button>
+</nav>
+
+<!-- ============ MODAL: SỬA VỊ TRÍ ============ -->
+<div class="modal" id="posModal" hidden>
+  <div class="sheet">
+    <h3>Vị trí ô bắt đầu quét</h3>
+    <div class="seg" id="houseSeg"></div>
+    <div class="rowgrid" id="rowGrid"></div>
+    <div class="cellset">
+      <button class="step" data-d="-10">−10</button>
+      <button class="step" data-d="-1">−1</button>
+      <div class="cellnum" id="cellNum">1</div>
+      <button class="step" data-d="1">+1</button>
+      <button class="step" data-d="10">+10</button>
+    </div>
+    <div class="keypad" id="posKeypad"></div>
+    <div class="seg" id="dirSeg">
+      <button data-dir="1">⬇ Xuống (1→108)</button>
+      <button data-dir="-1">⬆ Lên (108→1)</button>
+    </div>
+    <div class="modalbtns">
+      <button id="posCancel">Huỷ</button>
+      <button class="primary" id="posOk">Đặt vị trí</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: NHẬP TAY ============ -->
+<div class="modal" id="manModal" hidden>
+  <div class="sheet">
+    <h3>Nhập tay số tai — ô <span id="manPos"></span></h3>
+    <div class="prefixes" id="prefixBox"></div>
+    <div class="mandisp" id="manDisp">&nbsp;</div>
+    <div class="notes" id="manNotes"></div>
+    <div class="keypad big" id="manKeypad"></div>
+    <div class="modalbtns">
+      <button id="manCancel">Huỷ</button>
+      <button class="primary" id="manOk">✓ Lưu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: SỬA BẢN GHI ============ -->
+<div class="modal" id="editModal" hidden>
+  <div class="sheet">
+    <h3>Sửa bản ghi</h3>
+    <label>Số tai <input id="editTag"></label>
+    <div class="editpos">
+      <label>Nhà <select id="editHouse"></select></label>
+      <label>Dãy <select id="editRow"></select></label>
+      <label>Ô <input id="editCell" type="number" min="1" max="108" inputmode="numeric"></label>
+    </div>
+    <div class="notes" id="editNotes"></div>
+    <label>Ghi chú thêm <input id="editFree"></label>
+    <div class="modalbtns">
+      <button class="danger" id="editDelete">Xoá</button>
+      <button id="editCancel">Huỷ</button>
+      <button class="primary" id="editOk">Lưu</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

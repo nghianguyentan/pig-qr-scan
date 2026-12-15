@@ -1,0 +1,6 @@
+{
+  "name": "pig-qr-scan",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}
