@@ -92,6 +92,7 @@ const T = {
     dirDownToast: "⬇ Quét xuống (ô tăng dần)",
     dirUpToast: "⬆ Quét lên (ô giảm dần)",
     noDigits: "Chưa nhập số",
+    manCustomPh: "✎ Đầu số khác — tự gõ (vd. HWAB)",
     houseTap: "Nhà {house} ({line}) — chạm dãy để xem:",
     houseTotal: "Tổng nhà {house}: {n} con",
     rowHead: "Nhà {house} · Dãy {row} ({line})",
@@ -217,6 +218,7 @@ const T = {
     dirDownToast: "⬇ 向下扫 (栏号递增)",
     dirUpToast: "⬆ 向上扫 (栏号递减)",
     noDigits: "还没有输入数字",
+    manCustomPh: "✎ 其他前缀 — 自己输入 (如 HWAB)",
     houseTap: "{house}舍 ({line}) — 点击某排查看:",
     houseTotal: "{house}舍合计: {n} 头",
     rowHead: "{house}舍 · {row}排 ({line})",
@@ -335,7 +337,7 @@ Mở app 1 lần khi có mạng. Sau đó dùng được cả khi <b>không có 
 <li><b>Hết dãy</b>: app ngừng quét và hiện nút chọn dãy kế. Nút đầu tiên là đi zíc‑zắc (hết dãy A ở ô cuối thì quay đầu đi dãy B ngược lại).</li></ul></section>
 
 <section class="card"><h3>5. Không có thẻ / thẻ không quét được</h3>
-<p>Bấm <b>⌨ Nhập tay</b> → chọn đầu số (HWDP, HWPR, LXGP1…) → bấm số tai trên bàn phím số to → <b>✓ Lưu</b>. Có thể chọn luôn ghi chú như “Không có thẻ”.</p></section>
+<p>Bấm <b>⌨ Nhập tay</b> → chọn đầu số (HWDP, HWPR, LXGP1, HWZD, HWQH…) hoặc tự gõ đầu số khác vào ô ✎ → bấm số tai trên bàn phím số to → <b>✓ Lưu</b>. Có thể chọn luôn ghi chú như “Không có thẻ”.</p></section>
 
 <section class="card"><h3>6. Ghi chú</h3>
 <p>Dưới “Con vừa quét” có các nút: <i>Rớt 1 bên tai, Rớt 2 bên tai, 2 bên tai khác nhau, Không có thẻ, Thẻ hỏng</i>. Chạm để gắn cho con vừa quét (chạm lại để bỏ). <b>＋ Ghi chú khác</b> để gõ chữ tự do. Danh sách nút ghi chú sửa được trong tab Đồng bộ → Cài đặt.</p></section>
@@ -387,7 +389,7 @@ Mở app 1 lần khi có mạng. Sau đó dùng được cả khi <b>không có 
 <li><b>本排结束</b>: 停止扫码并显示下一排按钮。第一个按钮是 S 形走法 (A 排走到最后一栏, 掉头从 B 排反方向走)。</li></ul></section>
 
 <section class="card"><h3>5. 没有卡 / 扫不出来</h3>
-<p>点 <b>⌨ 手工录入</b> → 选前缀 (HWDP, HWPR, LXGP1…) → 用大数字键盘输入耳牌号 → <b>✓ 保存</b>。也可以同时选备注, 如“无档案卡”。</p></section>
+<p>点 <b>⌨ 手工录入</b> → 选前缀 (HWDP, HWPR, LXGP1, HWZD, HWQH…) 或在 ✎ 框里自己输入其他前缀 → 用大数字键盘输入耳牌号 → <b>✓ 保存</b>。也可以同时选备注, 如“无档案卡”。</p></section>
 
 <section class="card"><h3>6. 备注</h3>
 <p>“刚扫的猪”下面有按钮: <i>掉一边耳牌、两边耳牌都掉、两边耳牌不一致、无档案卡、档案卡损坏</i>。点击给刚扫的猪加备注 (再点取消)。<b>＋ 其他备注</b> 可以自己写字。备注按钮可在 同步 → 设置 里修改。</p></section>

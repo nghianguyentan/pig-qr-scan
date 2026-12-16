@@ -18,7 +18,7 @@ tự gửi dữ liệu.
 - ⏭ Ô trống: nhảy qua 1 ô. ↶ Hoàn tác: xoá lần quét/bỏ qua gần nhất, lùi ô.
 - Hết dãy: chặn quét, gợi ý sang dãy kế (đi zíc-zắc: hết A ở ô cuối thì sang B đi ngược lại).
 - Sửa vị trí bắt đầu: chạm vào ô vị trí → chọn nhà, dãy, gõ số ô, chiều quét.
-- Nhập tay: đầu số tai (HWDP, HWPR, LXGP1, sửa được trong Cài đặt) + bàn
+- Nhập tay: đầu số tai (HWDP, HWPR, LXGP1, HWZD, HWQH, sửa được trong Cài đặt; hoặc tự gõ đầu số khác vào ô ✎) + bàn
   phím số to.
 - Ghi chú nhanh cho con vừa quét (Rớt 1 bên tai, Rớt 2 bên tai, 2 bên tai khác
   nhau, … sửa được) + ghi chú tự do.

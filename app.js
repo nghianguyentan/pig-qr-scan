@@ -9,12 +9,12 @@ import {
   t, setLang, getLang, applyStatic, noteLabel, lineLabel, lineShort,
 } from "./i18n.js";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
   scanner: "",
-  prefixes: ["HWDP", "HWPR", "LXGP1"],
+  prefixes: ["HWDP", "HWPR", "LXGP1", "HWZD", "HWQH"],
   notes: [
     "Rớt 1 bên tai",
     "Rớt 2 bên tai",
@@ -656,12 +656,14 @@ async function toggleDir() {
 }
 
 // --------------------------------------------------------- manual entry
-let man = { prefix: "", digits: "", notes: [] };
+let man = { prefix: "", digits: "", notes: [], custom: false };
 
 function openManual() {
   if (pos.end) { toast(t("endRow"), "bad"); return; }
   man = { prefix: man.prefix || settings.prefixes[0] || "", digits: "",
-    notes: [] };
+    notes: [], custom: man.custom };
+  // The typed box keeps last time's custom prefix; a chip clears it.
+  $("manCustom").value = man.custom ? man.prefix : "";
   $("manPos").textContent = posLabel(pos);
   renderManual();
   $("manModal").hidden = false;
@@ -677,9 +679,11 @@ function renderManual(err) {
   for (const p of settings.prefixes) {
     const b = document.createElement("button");
     b.textContent = p;
-    b.className = man.prefix === p ? "on" : "";
+    b.className = !man.custom && man.prefix === p ? "on" : "";
     b.onclick = () => {
-      man.prefix = man.prefix === p ? "" : p;
+      man.prefix = !man.custom && man.prefix === p ? "" : p;
+      man.custom = false;
+      $("manCustom").value = "";
       renderManual();
     };
     pb.appendChild(b);
@@ -715,10 +719,18 @@ function buildManKeypad() {
     };
     kp.appendChild(b);
   }
+  $("manCustom").oninput = () => {
+    const v = normalizeTag($("manCustom").value);
+    man.custom = !!v;
+    man.prefix = v;
+    renderManual();
+  };
   $("manCancel").onclick = () => ($("manModal").hidden = true);
   $("manOk").onclick = async () => {
     const tag = manTag();
-    if (!man.digits) { toast(t("noDigits"), "bad"); return; }
+    if (!man.digits && !man.custom) {
+      toast(t("noDigits"), "bad"); return;
+    }
     const c = classifyScan({ tag, records: sessRecs(), lastTag: null, pos });
     if (c.action === "duplicate") {
       feedback("bad");
@@ -1165,6 +1177,11 @@ async function boot() {
   $("ver").textContent = t("version", { v: VERSION });
   settings = { ...DEFAULT_SETTINGS, ...((await db.getMeta("settings")) || {}) };
   if (!settings.syncUrl) settings.syncUrl = DEFAULT_SETTINGS.syncUrl;
+  // Phones that saved settings before v1.3.0 still hold the old 3-prefix
+  // default; give them the new chips unless they edited the list.
+  if (settings.prefixes.join() === "HWDP,HWPR,LXGP1") {
+    settings.prefixes = DEFAULT_SETTINGS.prefixes.slice();
+  }
   deviceId = (await db.getMeta("deviceId")) || uuid();
   await db.setMeta("deviceId", deviceId);
   sessions = (await db.getMeta("sessions")) || [];
