@@ -1,6 +1,6 @@
 // Offline app shell: every file the app needs is cached on install,
 // so the scanner opens with no Wi-Fi and no 4G.
-const CACHE = "pig-qr-scan-v1.3.0";
+const CACHE = "pig-qr-scan-v1.3.1";
 const FILES = [
   "./",
   "index.html",

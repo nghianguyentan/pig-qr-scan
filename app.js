@@ -9,7 +9,7 @@ import {
   t, setLang, getLang, applyStatic, noteLabel, lineLabel, lineShort,
 } from "./i18n.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const $ = (id) => document.getElementById(id);
 
 const DEFAULT_SETTINGS = {
@@ -1177,10 +1177,15 @@ async function boot() {
   $("ver").textContent = t("version", { v: VERSION });
   settings = { ...DEFAULT_SETTINGS, ...((await db.getMeta("settings")) || {}) };
   if (!settings.syncUrl) settings.syncUrl = DEFAULT_SETTINGS.syncUrl;
-  // Phones that saved settings before v1.3.0 still hold the old 3-prefix
-  // default; give them the new chips unless they edited the list.
-  if (settings.prefixes.join() === "HWDP,HWPR,LXGP1") {
-    settings.prefixes = DEFAULT_SETTINGS.prefixes.slice();
+  // Once per phone, add the prefixes introduced in v1.3.0 to whatever
+  // list it saved before (edited or not). Done once, so a prefix the
+  // user later deletes in Cài đặt stays deleted.
+  if (!(await db.getMeta("prefixesV13"))) {
+    for (const p of ["HWZD", "HWQH"]) {
+      if (!settings.prefixes.includes(p)) settings.prefixes.push(p);
+    }
+    await db.setMeta("settings", settings);
+    await db.setMeta("prefixesV13", true);
   }
   deviceId = (await db.getMeta("deviceId")) || uuid();
   await db.setMeta("deviceId", deviceId);
